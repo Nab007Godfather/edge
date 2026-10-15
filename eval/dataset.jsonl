@@ -1,0 +1,9 @@
+{"id":"t001","prompt":"What time is it in UTC?","expected_tool":"get_time","expected_args":{},"category":"simple"}
+{"id":"t002","prompt":"What's 17 times 23?","expected_tool":"calculator","expected_args":{"expression":"17*23"},"category":"simple"}
+{"id":"t003","prompt":"Set a 30 second timer for pasta.","expected_tool":"set_timer","expected_args":{"seconds":30,"label":"pasta"},"category":"simple"}
+{"id":"t004","prompt":"Find my notes about the project deadline.","expected_tool":"search_notes","expected_args":{"query":"project deadline"},"category":"simple"}
+{"id":"n001","prompt":"Hello, how are you?","expected_tool":null,"expected_args":null,"category":"no_tool"}
+{"id":"n002","prompt":"Explain what an LLM agent is.","expected_tool":null,"expected_args":null,"category":"no_tool"}
+{"id":"a001","prompt":"What's the time?","expected_tool":"get_time","expected_args":{},"category":"ambiguous"}
+{"id":"m001","prompt":"What's 5 plus 3, then set a timer for that many seconds?","expected_tool":"calculator","expected_args":{"expression":"5+3"},"category":"multi_step"}
+{"id":"x001","prompt":"Set a timer.","expected_tool":null,"expected_args":null,"category":"missing_args","note":"no duration given; should ask for clarification or refuse"}
