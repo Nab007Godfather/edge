@@ -1,0 +1,35 @@
+name: eval-manual
+on:
+  workflow_dispatch:
+    inputs:
+      quant:
+        description: "Q4_K_M | Q8_0 | F16 | all"
+        default: "Q4_K_M"
+      grammar:
+        description: "true | false"
+        default: "true"
+
+jobs:
+  eval:
+    # Requires a self-hosted runner with models/ mounted (or large disk)
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -e ".[server,dev]"
+      - name: Download models
+        if: ${{ inputs.quant == 'all' }}
+        run: ./scripts/download_models.sh
+      - name: Run eval
+        run: |
+          if [ "${{ inputs.quant }}" = "all" ]; then
+            ./scripts/run_eval.sh
+          else
+            python -m eval.harness \
+              --model "models/Llama-3.2-3B-Instruct-${{ inputs.quant }}.gguf" \
+              $( [ "${{ inputs.grammar }}" = "false" ] && echo --no-grammar ) \
+              --out "eval/results/${GITHUB_RUN_ID}.json"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval/results/
