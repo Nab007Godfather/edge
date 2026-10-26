@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edge-agent"
+version = "0.1.0"
+description = "On-device LLM agent with constrained tool calling (Llama 3.2 3B + llama.cpp)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Llama-3.2-Community" }
+authors = [{ name = "Your Name", email = "you@example.com" }]
+
+dependencies = [
+    "llama-cpp-python>=0.3.2",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+]
+
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "websockets>=12",
+    "psutil>=5.9",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+    "rich>=13",
+    "tqdm>=4.66",
+    "numpy>=1.26",
+    "psutil>=5.9",
+]
+
+[project.scripts]
+edge-agent = "edge_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q"
