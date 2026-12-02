@@ -99,6 +99,16 @@ def test_lead_in_then_tool_call_executes_in_grammar_mode(registry):
     assert done["history"][1]["content"].startswith('{"tool": "calculator"')
 
 
+def test_escaped_single_quotes_in_sql_are_accepted():
+    raw = r'''{"tool":"sql_query","arguments":{"query":"SELECT name FROM employees WHERE city = \'Berlin\'"}}'''
+    status, call = parse_tool_call(raw)
+    assert status == "tool"
+    assert call.arguments["query"] == "SELECT name FROM employees WHERE city = 'Berlin'"
+    # an escaped backslash followed by a quote keeps both characters
+    status, call = parse_tool_call(r'''{"tool":"file_io","arguments":{"action":"write","content":"a\\'b"}}''')
+    assert status == "tool" and call.arguments["content"] == "a\\'b"
+
+
 def test_lead_in_stays_invalid_without_grammar(registry):
     assert parse_tool_call('Sure: {"tool":"x"}', allow_preamble=True)[0] == "tool"
     a = _agent(registry, 'Sure: {"tool":"calculator","arguments":{"expression":"1"}}',

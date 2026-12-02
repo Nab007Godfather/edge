@@ -13,6 +13,10 @@ The grammar allows exactly two kinds of output:
   brace-less imitation of the call that never executes. The lead-in still
   cannot contain "{", so the first "{" always starts the (fully typed) call.
 
+Strings also accept \' (invalid JSON, but Llama writes SQL literals that way:
+forbidding it made the model close the string mid-query, "WHERE city = ").
+parse_tool_call turns \' back into '.
+
 Hallucinated tools, unknown argument names, wrong JSON types, missing required
 arguments and malformed JSON are therefore all impossible under the grammar.
 """
@@ -26,7 +30,7 @@ from edge_agent.schemas import ToolSpec
 _PRIMITIVES = r'''
 ws      ::= ( " " | "\n" [ \t]{0,8} )?
 string  ::= "\"" char* "\""
-char    ::= [^"\\\x00-\x1f] | "\\" ( ["\\/bfnrt] | "u" [0-9a-fA-F]{4} )
+char    ::= [^"\\\x00-\x1f] | "\\" ( ["\\/bfnrt'] | "u" [0-9a-fA-F]{4} )
 integer ::= "-"? ( "0" | [1-9] [0-9]{0,15} )
 number  ::= integer ( "." [0-9]{1,15} )? ( [eE] [+-]? [0-9]{1,3} )?
 boolean ::= "true" | "false"

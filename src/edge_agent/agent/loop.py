@@ -83,6 +83,27 @@ def tools_block(reg: ToolRegistry) -> str:
     return "\n".join(lines)
 
 
+def _unescape_single_quotes(s: str) -> str:
+    r"""Turn \' (invalid JSON, but what Llama emits for SQL literals) into '.
+
+    Only a backslash that is itself unescaped counts: in \\' the backslash is
+    a literal and the quote is left as is.
+    """
+    out, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c == "\\" and i + 1 < len(s):
+            if s[i + 1] == "'":
+                out.append("'")
+            else:
+                out.append(s[i:i + 2])
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def parse_tool_call(text: str, allow_preamble: bool = False) -> tuple[str, ToolCall | None]:
     """Classify a model step as ("tool", call), ("prose", None) or ("invalid", None).
 
@@ -103,7 +124,7 @@ def parse_tool_call(text: str, allow_preamble: bool = False) -> tuple[str, ToolC
     if not s.startswith("{"):
         return ("invalid", None) if '"tool"' in s else ("prose", None)
     try:
-        obj, _ = json.JSONDecoder().raw_decode(s)
+        obj, _ = json.JSONDecoder().raw_decode(_unescape_single_quotes(s))
     except json.JSONDecodeError:
         return "invalid", None
     if not isinstance(obj, dict) or not isinstance(obj.get("tool"), str):

@@ -70,6 +70,9 @@ def test_prose_only_grammar_rejects_json():
     ('I will use the calculator: {"tool":"calculator","arguments":{"expression":"2+2"}}', True),
     ('Sure! {"tool":"set_timer","arguments":{"seconds":3}}', False),    # lead-in + fake tool
     ('Here: {"tool":"calculator","arguments":{"expression":"1"}} done', False),  # trailing text
+    (r'''{"tool":"sql_query","arguments":{"query":"SELECT 1 WHERE city = \'Berlin\'"}}''', True),
+    ('{"tool":"sql_query","arguments":{"query":"SELECT 1 WHERE city = \'Berlin\'"}}', True),
+    (r'''{"tool":"sql_query","arguments":{"query":"bad \q escape"}}''', False),
 ])
 def test_grammar_language(registry, text, ok):
     assert grammar_accepts(compile_grammar(registry.specs()), text) is ok
