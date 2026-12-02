@@ -1,42 +1,109 @@
-# tests/test_agent_loop.py
-import json
-from edge_agent.agent.loop import Agent
-from edge_agent.tools.builtin import build_registry
+from edge_agent.agent.loop import Agent, parse_tool_call
+from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR
 from tests.fake_model import FakeLLM
 
-def _script(*msgs): return FakeLLM(list(msgs))
 
-def test_single_tool_call():
-    llm = _script(
-        '{"tool":"calculator","arguments":{"expression":"2+2"}}',
-        'The answer is 4.',
-    )
-    a = Agent(llm, build_registry(), use_grammar=False)
+def _agent(registry, *script, **kw):
+    kw.setdefault("use_grammar", False)
+    return Agent(FakeLLM(list(script)), registry, **kw)
+
+
+def test_single_tool_call(registry):
+    a = _agent(registry, '{"tool":"calculator","arguments":{"expression":"2+2"}}',
+               "The answer is 4.")
     out = a.step("What's 2+2?")
     assert out["reply"] == "The answer is 4."
     assert out["trace"][0]["result"]["output"] == 4
+    assert out["attempts"] == ["tool", "prose"]
 
-def test_direct_answer_no_tool():
-    llm = _script("Hi there!")
-    a = Agent(llm, build_registry(), use_grammar=False)
-    out = a.step("Hi")
+
+def test_direct_answer_no_tool(registry):
+    out = _agent(registry, "Hi there!").step("Hi")
     assert out["reply"] == "Hi there!"
     assert out["trace"] == []
 
-def test_retry_cap_on_bad_tool():
-    # Model keeps calling an unknown tool; loop must cap and return gracefully.
-    llm = _script(
-        '{"tool":"nope","arguments":{}}',
-        '{"tool":"nope","arguments":{}}',
-        '{"tool":"nope","arguments":{}}',
-        '{"tool":"nope","arguments":{}}',
-    )
-    a = Agent(llm, build_registry(), use_grammar=False, max_tool_retries=2)
+
+def test_retry_cap_on_bad_tool(registry):
+    a = _agent(registry, *['{"tool":"nope","arguments":{}}'] * 3, max_tool_retries=2)
     out = a.step("go")
     assert "couldn't complete" in out["reply"]
+    assert len(out["trace"]) == 3
 
-def test_invalid_json_falls_back_to_prose():
-    llm = _script("not json at all")
-    a = Agent(llm, build_registry(), use_grammar=False)
-    out = a.step("hi")
+
+def test_invalid_json_is_retried_then_recovers(registry):
+    a = _agent(registry, '{"tool": "calculator", "arguments": {"expression": ',
+               '{"tool":"calculator","arguments":{"expression":"3*3"}}', "9.")
+    out = a.step("3*3?")
+    assert out["attempts"] == ["invalid", "tool", "prose"]
+    assert out["reply"] == "9."
+
+
+def test_plain_prose_is_not_a_tool_call(registry):
+    out = _agent(registry, "not json at all").step("hi")
     assert out["reply"] == "not json at all"
+
+
+def test_tool_error_is_fed_back_to_model(registry):
+    llm = FakeLLM(['{"tool":"calculator","arguments":{"expression":"1/0"}}',
+                   "You can't divide by zero."])
+    out = Agent(llm, registry, use_grammar=False).step("1/0?")
+    assert out["trace"][0]["result"]["ok"] is False
+    tool_msg = llm.calls[1]["messages"][-1]
+    assert tool_msg["role"] == "tool" and "division by zero" in tool_msg["content"]
+
+
+def test_repeated_identical_call_forces_prose(registry):
+    call = '{"tool":"calculator","arguments":{"expression":"1+1"}}'
+    llm = FakeLLM([call, call, "It is 2."])
+    out = Agent(llm, registry, use_grammar=True).step("1+1")
+    assert out["reply"] == "It is 2."
+    assert llm.calls[-1]["grammar"] == PROSE_ONLY_GRAMMAR
+
+
+def test_max_steps_forces_prose(registry):
+    calls = [f'{{"tool":"calculator","arguments":{{"expression":"{i}+1"}}}}' for i in range(3)]
+    llm = FakeLLM([*calls, "done"])
+    out = Agent(llm, registry, use_grammar=False, max_steps=3).step("count")
+    assert out["reply"] == "done"
+    assert len(out["trace"]) == 3
+
+
+def test_streaming_emits_prose_tokens_incrementally(registry):
+    a = _agent(registry, '{"tool":"get_weather","arguments":{"city":"Paris"}}',
+               "It is overcast in Paris.")
+    events = list(a.run("weather in paris?"))
+    types = [e["type"] for e in events]
+    assert types[:2] == ["tool_call", "tool_result"]
+    tokens = [e["text"] for e in events if e["type"] == "token"]
+    assert len(tokens) > 1 and "".join(tokens) == "It is overcast in Paris."
+    assert types[-1] == "done"
+
+
+def test_tool_call_json_is_never_streamed(registry):
+    a = _agent(registry, '{"tool":"calculator","arguments":{"expression":"1+1"}}', "2")
+    tokens = "".join(e["text"] for e in a.run("1+1") if e["type"] == "token")
+    assert tokens == "2"
+
+
+def test_grammar_is_passed_to_model(registry):
+    llm = FakeLLM(["hello"])
+    Agent(llm, registry, use_grammar=True).step("hi")
+    assert "tool-call" in llm.calls[0]["grammar"]
+
+
+def test_history_is_carried_over(registry):
+    llm = FakeLLM(["first", "second"])
+    a = Agent(llm, registry, use_grammar=False)
+    h = a.step("one")["history"]
+    a.step("two", h)
+    roles = [m["role"] for m in llm.calls[1]["messages"]]
+    assert roles == ["system", "user", "assistant", "user"]
+
+
+def test_parse_tool_call_variants():
+    assert parse_tool_call('```json\n{"tool":"calculator","arguments":{}}\n```')[0] == "tool"
+    assert parse_tool_call('{"tool":"x"} trailing')[0] == "tool"
+    assert parse_tool_call('{"tool": 3}')[0] == "invalid"
+    assert parse_tool_call('{"tool":"x","arguments":[1]}')[0] == "invalid"
+    assert parse_tool_call('Sure: {"tool":"x"}')[0] == "invalid"
+    assert parse_tool_call("Just prose.")[0] == "prose"

@@ -1,0 +1,4 @@
+Q4 planning notes
+- Ship v2 of the edge gateway firmware by Dec 15
+- Budget review with finance on Dec 3
+- Hire one more support engineer in Berlin

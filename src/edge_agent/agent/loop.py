@@ -1,114 +1,228 @@
-import json, re
-from typing import Iterator
-from edge_agent.model.llm import LLM
-from edge_agent.model.grammar import compile_grammar
-from edge_agent.tools.registry import ToolRegistry
+"""The agent loop: user -> (tool call -> tool result)* -> streamed final answer.
+
+Each model step is generated exactly once, streamed. The first non-space
+character decides how it is handled:
+  "{" or "`"  -> buffered silently and parsed as a tool call,
+  anything else -> prose, streamed to the caller token by token.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, Generator, Iterator, Protocol
+
+from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR, compile_grammar
 from edge_agent.schemas import ToolCall, ToolResult
+from edge_agent.tools.registry import ToolRegistry
 
-TOOL_CALL_RE = re.compile(r'\{\s*"tool"\s*:.*?\}\s*$', re.DOTALL)
+SYSTEM_PROMPT = """You are an on-device assistant with access to tools.
 
-SYSTEM_PROMPT = """You are an edge agent. You may call tools.
-To call a tool, reply with ONLY a JSON object like:
-{"tool": "<name>", "arguments": {...}}
-If no tool is needed, reply with plain prose.
-Available tools:
-{tools}
+To call a tool, reply with ONLY a JSON object and nothing else:
+{"tool": "<tool name>", "arguments": {<argument name>: <value>, ...}}
+Call one tool at a time. After a tool result arrives, either call another tool
+or answer the user in plain prose (no JSON, no braces).
+Only call a tool when it is needed. If the user is chatting or asking general
+knowledge, answer directly in prose. If a required argument is missing or
+unclear, ask the user for it in prose instead of guessing.
+
+Available tools (arguments marked ? are optional):
+__TOOLS__
 """
 
-def _tools_block(reg: ToolRegistry) -> str:
+INVALID_CALL_FEEDBACK = (
+    "That was not a valid tool call. Reply with ONLY a JSON object like "
+    '{"tool": "<name>", "arguments": {...}}, or answer in plain prose.'
+)
+# In decision-only mode (eval) a prose reply is cut after this many chunks:
+# enough to catch "Sure! {json}" preambles without generating a whole essay.
+DECISION_PROSE_CAP = 64
+FORCE_ANSWER_NOTE ="Tool budget exhausted. Answer the user now in plain prose using the results above."
+
+
+class ChatModel(Protocol):
+    def stream_chat(self, messages: list[dict], grammar: str | None = None,
+                    max_tokens: int = 512, temperature: float = 0.0) -> Iterator[str]: ...
+
+
+def tools_block(reg: ToolRegistry) -> str:
     lines = []
     for s in reg.specs():
-        params = ", ".join(f"{k}:{v}" for k, v in s.params.items()) or "—"
-        lines.append(f"- {s.name}({params}) — {s.description}")
+        params = []
+        for k, t in s.params.items():
+            t = t.replace("enum:", "one of ")
+            params.append(f"{k}: {t}" if k in s.required else f"{k}?: {t}")
+        lines.append(f"- {s.name}({', '.join(params)}): {s.description}")
     return "\n".join(lines)
 
+
+def parse_tool_call(text: str) -> tuple[str, ToolCall | None]:
+    """Classify a model step as ("tool", call), ("prose", None) or ("invalid", None).
+
+    "invalid" means the model clearly attempted a tool call but the JSON was
+    malformed or had the wrong shape.
+    """
+    s = text.strip()
+    if s.startswith("```"):
+        s = s.strip("`").strip()
+        if s.lower().startswith("json"):
+            s = s[4:].strip()
+    if not s.startswith("{"):
+        return ("invalid", None) if '"tool"' in s else ("prose", None)
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(s)
+    except json.JSONDecodeError:
+        return "invalid", None
+    if not isinstance(obj, dict) or not isinstance(obj.get("tool"), str):
+        return "invalid", None
+    args = obj.get("arguments", {})
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        return "invalid", None
+    return "tool", ToolCall(tool=obj["tool"], arguments=args)
+
+
 class Agent:
-    def __init__(self, llm: LLM, registry: ToolRegistry,
-                 max_tool_retries: int = 2, use_grammar: bool = True):
+    def __init__(self, llm: ChatModel, registry: ToolRegistry, *,
+                 max_tool_retries: int = 2, max_steps: int = 4,
+                 use_grammar: bool = True, max_tokens: int = 512,
+                 temperature: float = 0.0):
         self.llm = llm
         self.reg = registry
         self.max_tool_retries = max_tool_retries
+        self.max_steps = max_steps
         self.use_grammar = use_grammar
+        self.max_tokens = max_tokens
+        self.temperature = temperature
         self.grammar = compile_grammar(registry.specs()) if use_grammar else None
+        self.system_prompt = SYSTEM_PROMPT.replace("__TOOLS__", tools_block(registry))
 
     def _messages(self, history: list[dict]) -> list[dict]:
-        sys = SYSTEM_PROMPT.format(tools=_tools_block(self.reg))
-        return [{"role": "system", "content": sys}] + history
+        return [{"role": "system", "content": self.system_prompt}] + history
 
-    def _try_parse_tool_call(self, text: str) -> ToolCall | None:
-        text = text.strip()
-        # Strip code fences if the model added them
-        if text.startswith("```"):
-            text = text.strip("`")
-            text = text.split("\n", 1)[-1] if "\n" in text else text
-        m = TOOL_CALL_RE.search(text)
-        if not m:
-            return None
-        try:
-            obj = json.loads(m.group(0))
-        except json.JSONDecodeError:
-            return None
-        if not isinstance(obj, dict) or "tool" not in obj:
-            return None
-        return ToolCall(tool=obj["tool"], arguments=obj.get("arguments", {}) or {})
+    def _generate(self, history: list[dict], grammar: str | None,
+                  prose_cap: int | None = None) -> Generator[dict, None, tuple[str, bool]]:
+        """Run one generation, yielding prose token events as they arrive.
 
-    def step(self, user_message: str, history: list[dict] | None = None) -> dict:
-        """One full turn: user -> (tool call)* -> final answer."""
-        history = (history or []) + [{"role": "user", "content": user_message}]
+        prose_cap stops a prose reply after that many chunks (decision-only mode).
+        Returns (raw_text, streamed) where streamed says whether it was emitted as prose.
+        """
+        buf: list[str] = []
+        mode: str | None = None
+        n_prose = 0
+        for tok in self.llm.stream_chat(self._messages(history), grammar=grammar,
+                                        max_tokens=self.max_tokens,
+                                        temperature=self.temperature):
+            buf.append(tok)
+            if mode == "prose":
+                n_prose += 1
+                if prose_cap is not None and n_prose >= prose_cap:
+                    break
+            if mode is None:
+                head = "".join(buf).lstrip()
+                if not head:
+                    continue
+                if head[0] in "{`":
+                    mode = "buffer"
+                else:
+                    mode = "prose"
+                    yield {"type": "token", "text": "".join(buf)}
+            elif mode == "prose":
+                yield {"type": "token", "text": tok}
+        return "".join(buf), mode == "prose"
+
+    def run(self, user_message: str, history: list[dict] | None = None,
+            stop_after_tool: bool = False) -> Iterator[dict]:
+        """Yield events: tool_call, tool_result, token, and finally done.
+
+        stop_after_tool ends the turn right after the first tool executes and
+        caps prose replies at DECISION_PROSE_CAP chunks (used by the eval
+        harness, which scores only the first decision).
+        """
+        history = list(history or []) + [{"role": "user", "content": user_message}]
+        trace: list[dict[str, Any]] = []
+        attempts: list[str] = []      # per model step: "tool" | "prose" | "invalid"
         retries = 0
-        trace: list[dict] = []
+        steps = 0
+        last_call: tuple[str, str] | None = None
+        force_prose = False
 
         while True:
-            raw = self.llm.chat(self._messages(history), grammar=self.grammar)
-            call = self._try_parse_tool_call(raw)
+            if force_prose:
+                grammar = PROSE_ONLY_GRAMMAR if self.use_grammar else None
+            else:
+                grammar = self.grammar
+            cap = DECISION_PROSE_CAP if stop_after_tool else None
+            raw, streamed = yield from self._generate(history, grammar, cap)
 
-            if call is None:
-                # No tool call: final answer
-                return {"reply": raw, "trace": trace, "history": history + [
-                    {"role": "assistant", "content": raw}]}
+            status, call = ("prose", None) if force_prose else parse_tool_call(raw)
+            attempts.append(status)
 
-            result: ToolResult = self.reg.call(call.tool, call.arguments)
-            trace.append({"tool_call": call.model_dump(),
-                          "result": result.model_dump()})
-
-            if not result.ok:
-                retries += 1
-                if retries > self.max_tool_retries:
-                    return {
-                        "reply": f"I couldn't complete that (last error: {result.error}).",
-                        "trace": trace,
-                        "history": history,
-                    }
-
-            history.append({"role": "assistant", "content": raw})
-            history.append({"role": "tool", "content": json.dumps(result.model_dump())})
-
-    def stream_step(self, user_message: str,
-                    history: list[dict] | None = None) -> Iterator[dict]:
-        """Streaming variant: first tool calls (non-streamed), then final answer streamed."""
-        history = (history or []) + [{"role": "user", "content": user_message}]
-        # Pre-tool phase: run non-streamed until we get a prose reply
-        retries = 0
-        while True:
-            raw = self.llm.chat(self._messages(history), grammar=self.grammar)
-            call = self._try_parse_tool_call(raw)
-            if call is None:
-                # Stream the final answer token-by-token
-                for tok in self.llm.stream_chat(self._messages(history),
-                                                grammar=self.grammar):
-                    yield {"type": "token", "text": tok}
-                yield {"type": "done"}
+            if status == "prose":
+                reply = raw.strip()
+                if not streamed and raw:
+                    yield {"type": "token", "text": raw}
+                history.append({"role": "assistant", "content": reply})
+                yield {"type": "done", "reply": reply, "trace": trace,
+                       "attempts": attempts, "history": history}
                 return
+
+            if status == "invalid":
+                retries += 1
+                trace.append({"tool_call": None, "raw": raw[:500],
+                              "result": ToolResult(ok=False, error="malformed tool call",
+                                                   error_kind="invalid_args").model_dump()})
+                if retries > self.max_tool_retries:
+                    yield from self._fail(history, trace, attempts, "malformed tool call")
+                    return
+                history.append({"role": "assistant", "content": raw})
+                history.append({"role": "user", "content": INVALID_CALL_FEEDBACK})
+                continue
+
+            assert call is not None
             result = self.reg.call(call.tool, call.arguments)
+            steps += 1
+            trace.append({"tool_call": call.model_dump(), "result": result.model_dump()})
             yield {"type": "tool_call", "tool": call.tool, "args": call.arguments}
             yield {"type": "tool_result", "ok": result.ok, "output": result.output,
                    "error": result.error}
+            if stop_after_tool:
+                yield {"type": "done", "reply": "", "trace": trace,
+                       "attempts": attempts, "history": history}
+                return
+
             if not result.ok:
                 retries += 1
                 if retries > self.max_tool_retries:
-                    yield {"type": "token", "text": f"Failed: {result.error}"}
-                    yield {"type": "done"}
+                    yield from self._fail(history, trace, attempts, result.error)
                     return
-            history.append({"role": "assistant", "content": raw})
-            history.append({"role": "tool",
-                            "content": json.dumps(result.model_dump())})
+
+            history.append({"role": "assistant",
+                            "content": json.dumps(call.model_dump(), ensure_ascii=False)})
+            history.append({"role": "tool", "content": json.dumps(
+                result.model_dump(exclude_none=True), ensure_ascii=False, default=str)})
+
+            # Failed calls are bounded by max_tool_retries; successful ones by the
+            # step budget and by a guard against repeating the exact same call.
+            key = (call.tool, json.dumps(call.arguments, sort_keys=True, default=str))
+            repeated = result.ok and key == last_call
+            if steps >= self.max_steps or repeated:
+                force_prose = True
+                history.append({"role": "user", "content": FORCE_ANSWER_NOTE})
+            last_call = key if result.ok else None
+
+    def _fail(self, history, trace, attempts, error) -> Iterator[dict]:
+        reply = f"I couldn't complete that (last error: {error})."
+        yield {"type": "token", "text": reply}
+        yield {"type": "done", "reply": reply, "trace": trace, "attempts": attempts,
+               "history": history + [{"role": "assistant", "content": reply}]}
+
+    def step(self, user_message: str, history: list[dict] | None = None,
+             stop_after_tool: bool = False) -> dict:
+        """Non-streaming turn. Returns {reply, trace, attempts, history}."""
+        for ev in self.run(user_message, history, stop_after_tool=stop_after_tool):
+            if ev["type"] == "done":
+                return ev
+        raise RuntimeError("agent ended without a done event")  # pragma: no cover
+
+    # Backwards-compatible name for the streaming API.
+    stream_step = run

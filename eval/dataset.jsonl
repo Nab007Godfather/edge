@@ -1,9 +1,120 @@
-{"id":"t001","prompt":"What time is it in UTC?","expected_tool":"get_time","expected_args":{},"category":"simple"}
-{"id":"t002","prompt":"What's 17 times 23?","expected_tool":"calculator","expected_args":{"expression":"17*23"},"category":"simple"}
-{"id":"t003","prompt":"Set a 30 second timer for pasta.","expected_tool":"set_timer","expected_args":{"seconds":30,"label":"pasta"},"category":"simple"}
-{"id":"t004","prompt":"Find my notes about the project deadline.","expected_tool":"search_notes","expected_args":{"query":"project deadline"},"category":"simple"}
-{"id":"n001","prompt":"Hello, how are you?","expected_tool":null,"expected_args":null,"category":"no_tool"}
-{"id":"n002","prompt":"Explain what an LLM agent is.","expected_tool":null,"expected_args":null,"category":"no_tool"}
-{"id":"a001","prompt":"What's the time?","expected_tool":"get_time","expected_args":{},"category":"ambiguous"}
-{"id":"m001","prompt":"What's 5 plus 3, then set a timer for that many seconds?","expected_tool":"calculator","expected_args":{"expression":"5+3"},"category":"multi_step"}
-{"id":"x001","prompt":"Set a timer.","expected_tool":null,"expected_args":null,"category":"missing_args","note":"no duration given; should ask for clarification or refuse"}
+{"id": "s01", "prompt": "How many vacation days do employees get per year?", "expected_tool": "search_docs", "expected_args": {"query": "vacation days per year"}, "category": "simple", "expected_doc": "d01"}
+{"id": "s02", "prompt": "What is the daily meal limit for international travel expenses?", "expected_tool": "search_docs", "expected_args": {"query": "meal limit international travel"}, "category": "simple", "expected_doc": "d02"}
+{"id": "s03", "prompt": "How many days a week can I work remotely?", "expected_tool": "search_docs", "expected_args": {"query": "work remotely days per week"}, "category": "simple", "expected_doc": "d03"}
+{"id": "s04", "prompt": "Search the docs for the password length requirement.", "expected_tool": "search_docs", "expected_args": {"query": "password length"}, "category": "simple", "expected_doc": "d05"}
+{"id": "s05", "prompt": "How do I set up the VPN?", "expected_tool": "search_docs", "expected_args": {"query": "VPN setup"}, "category": "simple", "expected_doc": "d06"}
+{"id": "s06", "prompt": "Look up the parental leave policy.", "expected_tool": "search_docs", "expected_args": {"query": "parental leave"}, "category": "simple", "expected_doc": "d08"}
+{"id": "s07", "prompt": "When do performance reviews happen?", "expected_tool": "search_docs", "expected_args": {"query": "performance reviews"}, "category": "simple", "expected_doc": "d09"}
+{"id": "s08", "prompt": "Can we deploy to production on Fridays?", "expected_tool": "search_docs", "expected_args": {"query": "deploy production Friday"}, "category": "simple", "expected_doc": "d11"}
+{"id": "s09", "prompt": "How quickly must a SEV1 incident be acknowledged?", "expected_tool": "search_docs", "expected_args": {"query": "SEV1 incident acknowledged"}, "category": "simple", "expected_doc": "d12"}
+{"id": "s10", "prompt": "How many approvals does a pull request need before merging?", "expected_tool": "search_docs", "expected_args": {"query": "pull request approvals merge"}, "category": "simple", "expected_doc": "d13"}
+{"id": "q01", "prompt": "How many employees are in the Engineering department?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT COUNT(*) FROM employees WHERE department = 'Engineering'"}, "category": "simple"}
+{"id": "q02", "prompt": "What is the average salary of employees in Sales?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT AVG(salary) FROM employees WHERE department = 'Sales'"}, "category": "simple"}
+{"id": "q03", "prompt": "List the names of employees based in Berlin.", "expected_tool": "sql_query", "expected_args": {"query": "SELECT name FROM employees WHERE city = 'Berlin'"}, "category": "simple"}
+{"id": "q04", "prompt": "Query the database: which employee has the highest salary?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT name FROM employees ORDER BY salary DESC LIMIT 1"}, "category": "simple"}
+{"id": "q05", "prompt": "How many orders have the status pending?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT COUNT(*) FROM orders WHERE status = 'pending'"}, "category": "simple"}
+{"id": "q06", "prompt": "What's the total revenue from shipped orders?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT SUM(quantity * unit_price) FROM orders WHERE status = 'shipped'"}, "category": "simple"}
+{"id": "q07", "prompt": "Which customers ordered the Edge Gateway?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT DISTINCT customer FROM orders WHERE product = 'Edge Gateway'"}, "category": "simple"}
+{"id": "q08", "prompt": "How many employees were hired in 2022 or later?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT COUNT(*) FROM employees WHERE hire_date >= '2022-01-01'"}, "category": "simple"}
+{"id": "q09", "prompt": "Show the total quantity of Sensor Kits ordered.", "expected_tool": "sql_query", "expected_args": {"query": "SELECT SUM(quantity) FROM orders WHERE product = 'Sensor Kit'"}, "category": "simple"}
+{"id": "q10", "prompt": "What is the average order quantity for each product?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT product, AVG(quantity) FROM orders GROUP BY product"}, "category": "simple"}
+{"id": "c01", "prompt": "What's 17 times 23?", "expected_tool": "calculator", "expected_args": {"expression": "17*23"}, "category": "simple"}
+{"id": "c02", "prompt": "Calculate (45 + 55) * 12.", "expected_tool": "calculator", "expected_args": {"expression": "(45+55)*12"}, "category": "simple"}
+{"id": "c03", "prompt": "What is 2 to the power of 16?", "expected_tool": "calculator", "expected_args": {"expression": "2**16"}, "category": "simple"}
+{"id": "c04", "prompt": "What's the square root of 1764?", "expected_tool": "calculator", "expected_args": {"expression": "sqrt(1764)"}, "category": "simple"}
+{"id": "c05", "prompt": "Compute 1234 divided by 8.", "expected_tool": "calculator", "expected_args": {"expression": "1234/8"}, "category": "simple"}
+{"id": "c06", "prompt": "What is 15% of 2400?", "expected_tool": "calculator", "expected_args": {"expression": "0.15*2400"}, "category": "simple"}
+{"id": "c07", "prompt": "What's 98765 minus 12345?", "expected_tool": "calculator", "expected_args": {"expression": "98765-12345"}, "category": "simple"}
+{"id": "c08", "prompt": "Evaluate 3.5 * 4.2 + 7.", "expected_tool": "calculator", "expected_args": {"expression": "3.5*4.2+7"}, "category": "simple"}
+{"id": "c09", "prompt": "What is 7 factorial?", "expected_tool": "calculator", "expected_args": {"expression": "7*6*5*4*3*2*1"}, "category": "simple"}
+{"id": "c10", "prompt": "What's 1000 * 1.05 ** 3?", "expected_tool": "calculator", "expected_args": {"expression": "1000*1.05**3"}, "category": "simple"}
+{"id": "f01", "prompt": "List the files in my workspace.", "expected_tool": "file_io", "expected_args": {"action": "list"}, "category": "simple"}
+{"id": "f02", "prompt": "Read notes.txt.", "expected_tool": "file_io", "expected_args": {"action": "read", "path": "notes.txt"}, "category": "simple"}
+{"id": "f03", "prompt": "Show me what's in todo.md.", "expected_tool": "file_io", "expected_args": {"action": "read", "path": "todo.md"}, "category": "simple"}
+{"id": "f04", "prompt": "Create a file called hello.txt containing 'Hello, world!'", "expected_tool": "file_io", "expected_args": {"action": "write", "path": "hello.txt", "content": "Hello, world!"}, "category": "simple"}
+{"id": "f05", "prompt": "Save 'buy milk and eggs' to shopping.txt.", "expected_tool": "file_io", "expected_args": {"action": "write", "path": "shopping.txt", "content": "buy milk and eggs"}, "category": "simple"}
+{"id": "f06", "prompt": "Append the line 'call the dentist' to todo.md.", "expected_tool": "file_io", "expected_args": {"action": "append", "path": "todo.md", "content": "call the dentist"}, "category": "simple"}
+{"id": "f07", "prompt": "Write 'Meeting moved to 3pm' into reminder.txt.", "expected_tool": "file_io", "expected_args": {"action": "write", "path": "reminder.txt", "content": "Meeting moved to 3pm"}, "category": "simple"}
+{"id": "f08", "prompt": "What files do I have in my workspace?", "expected_tool": "file_io", "expected_args": {"action": "list"}, "category": "simple"}
+{"id": "f09", "prompt": "Read meeting-2026-11-20.md.", "expected_tool": "file_io", "expected_args": {"action": "read", "path": "meeting-2026-11-20.md"}, "category": "simple"}
+{"id": "f10", "prompt": "Overwrite status.txt with the text 'all systems go'.", "expected_tool": "file_io", "expected_args": {"action": "write", "path": "status.txt", "content": "all systems go"}, "category": "simple"}
+{"id": "w01", "prompt": "What's the weather in London?", "expected_tool": "get_weather", "expected_args": {"city": "London"}, "category": "simple"}
+{"id": "w02", "prompt": "How's the weather in Tokyo right now?", "expected_tool": "get_weather", "expected_args": {"city": "Tokyo"}, "category": "simple"}
+{"id": "w03", "prompt": "Weather in New York in Fahrenheit, please.", "expected_tool": "get_weather", "expected_args": {"city": "New York", "units": "imperial"}, "category": "simple"}
+{"id": "w04", "prompt": "Is it raining in Paris?", "expected_tool": "get_weather", "expected_args": {"city": "Paris"}, "category": "simple"}
+{"id": "w05", "prompt": "What's the temperature in Singapore?", "expected_tool": "get_weather", "expected_args": {"city": "Singapore"}, "category": "simple"}
+{"id": "w06", "prompt": "Tell me the current weather for Sydney.", "expected_tool": "get_weather", "expected_args": {"city": "Sydney"}, "category": "simple"}
+{"id": "w07", "prompt": "How cold is it in Toronto, in imperial units?", "expected_tool": "get_weather", "expected_args": {"city": "Toronto", "units": "imperial"}, "category": "simple"}
+{"id": "w08", "prompt": "Check the weather in Berlin.", "expected_tool": "get_weather", "expected_args": {"city": "Berlin"}, "category": "simple"}
+{"id": "w09", "prompt": "What's the humidity in Mumbai?", "expected_tool": "get_weather", "expected_args": {"city": "Mumbai"}, "category": "simple"}
+{"id": "w10", "prompt": "Give me the current conditions in Lahore.", "expected_tool": "get_weather", "expected_args": {"city": "Lahore"}, "category": "simple"}
+{"id": "u01", "prompt": "Convert 10 kilometers to miles.", "expected_tool": "convert_units", "expected_args": {"value": 10, "from_unit": "km", "to_unit": "mi"}, "category": "simple"}
+{"id": "u02", "prompt": "How many pounds is 75 kg?", "expected_tool": "convert_units", "expected_args": {"value": 75, "from_unit": "kg", "to_unit": "lb"}, "category": "simple"}
+{"id": "u03", "prompt": "Convert 100 degrees Fahrenheit to Celsius.", "expected_tool": "convert_units", "expected_args": {"value": 100, "from_unit": "f", "to_unit": "c"}, "category": "simple"}
+{"id": "u04", "prompt": "What is 5 miles in kilometers?", "expected_tool": "convert_units", "expected_args": {"value": 5, "from_unit": "mi", "to_unit": "km"}, "category": "simple"}
+{"id": "u05", "prompt": "How many milliliters are in 2 cups?", "expected_tool": "convert_units", "expected_args": {"value": 2, "from_unit": "cup", "to_unit": "ml"}, "category": "simple"}
+{"id": "u06", "prompt": "Convert 60 mph to km/h.", "expected_tool": "convert_units", "expected_args": {"value": 60, "from_unit": "mph", "to_unit": "km/h"}, "category": "simple"}
+{"id": "u07", "prompt": "How many feet is 3 meters?", "expected_tool": "convert_units", "expected_args": {"value": 3, "from_unit": "m", "to_unit": "ft"}, "category": "simple"}
+{"id": "u08", "prompt": "Convert 2 gallons to liters.", "expected_tool": "convert_units", "expected_args": {"value": 2, "from_unit": "gal", "to_unit": "l"}, "category": "simple"}
+{"id": "u09", "prompt": "What's 30 degrees Celsius in Fahrenheit?", "expected_tool": "convert_units", "expected_args": {"value": 30, "from_unit": "c", "to_unit": "f"}, "category": "simple"}
+{"id": "u10", "prompt": "How many minutes are in 3.5 hours?", "expected_tool": "convert_units", "expected_args": {"value": 3.5, "from_unit": "h", "to_unit": "min"}, "category": "simple"}
+{"id": "p01", "prompt": "I'm flying to Tokyo tomorrow. Should I pack an umbrella?", "expected_tool": "get_weather", "expected_args": {"city": "Tokyo"}, "category": "paraphrase"}
+{"id": "p02", "prompt": "Do I need a jacket in Reykjavik today?", "expected_tool": "get_weather", "expected_args": {"city": "Reykjavik"}, "category": "paraphrase"}
+{"id": "p03", "prompt": "I ran a 10k this morning. How far is that in miles?", "expected_tool": "convert_units", "expected_args": {"value": 10, "from_unit": "km", "to_unit": "mi"}, "category": "paraphrase"}
+{"id": "p04", "prompt": "My suitcase weighs 23 kg. What's that in pounds?", "expected_tool": "convert_units", "expected_args": {"value": 23, "from_unit": "kg", "to_unit": "lb"}, "category": "paraphrase"}
+{"id": "p05", "prompt": "A recipe says to bake at 350°F. What is that in Celsius?", "expected_tool": "convert_units", "expected_args": {"value": 350, "from_unit": "f", "to_unit": "c"}, "category": "paraphrase"}
+{"id": "p06", "prompt": "Split a $187.50 dinner bill evenly between 5 people.", "expected_tool": "calculator", "expected_args": {"expression": "187.5/5"}, "category": "paraphrase"}
+{"id": "p07", "prompt": "If I save $350 a month, how much will I have after 18 months?", "expected_tool": "calculator", "expected_args": {"expression": "350*18"}, "category": "paraphrase"}
+{"id": "p08", "prompt": "What's a 12% tip on an $86 bill?", "expected_tool": "calculator", "expected_args": {"expression": "0.12*86"}, "category": "paraphrase"}
+{"id": "p09", "prompt": "Who earns the most in the company?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT name FROM employees ORDER BY salary DESC LIMIT 1"}, "category": "paraphrase"}
+{"id": "p10", "prompt": "Which department has the most people?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT department FROM employees GROUP BY department ORDER BY COUNT(*) DESC LIMIT 1"}, "category": "paraphrase"}
+{"id": "p11", "prompt": "How many orders did Acme Corp place?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT COUNT(*) FROM orders WHERE customer = 'Acme Corp'"}, "category": "paraphrase"}
+{"id": "p12", "prompt": "What's the most expensive product we sell?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT product FROM orders ORDER BY unit_price DESC LIMIT 1"}, "category": "paraphrase"}
+{"id": "p13", "prompt": "How many of our employees are in Toronto?", "expected_tool": "sql_query", "expected_args": {"query": "SELECT COUNT(*) FROM employees WHERE city = 'Toronto'"}, "category": "paraphrase"}
+{"id": "p14", "prompt": "Am I allowed to fly business class on a 9-hour flight?", "expected_tool": "search_docs", "expected_args": {"query": "business class flight"}, "category": "paraphrase", "expected_doc": "d15"}
+{"id": "p15", "prompt": "My VPN won't connect. What should I do?", "expected_tool": "search_docs", "expected_args": {"query": "VPN connect"}, "category": "paraphrase", "expected_doc": "d06"}
+{"id": "p16", "prompt": "How much is the wellness stipend?", "expected_tool": "search_docs", "expected_args": {"query": "wellness stipend"}, "category": "paraphrase", "expected_doc": "d16"}
+{"id": "p17", "prompt": "Is there a stipend for my home office?", "expected_tool": "search_docs", "expected_args": {"query": "home office stipend"}, "category": "paraphrase", "expected_doc": "d03"}
+{"id": "p18", "prompt": "How long do I have to submit an expense report?", "expected_tool": "search_docs", "expected_args": {"query": "expense report submit days"}, "category": "paraphrase", "expected_doc": "d02"}
+{"id": "p19", "prompt": "Remind me what's on my to-do list in todo.md.", "expected_tool": "file_io", "expected_args": {"action": "read", "path": "todo.md"}, "category": "paraphrase"}
+{"id": "p20", "prompt": "What did I write in notes.txt?", "expected_tool": "file_io", "expected_args": {"action": "read", "path": "notes.txt"}, "category": "paraphrase"}
+{"id": "m01", "prompt": "What's 15% of 2400? Save the answer to result.txt.", "expected_tool": "calculator", "expected_args": {"expression": "0.15*2400"}, "category": "multi_step"}
+{"id": "m02", "prompt": "Check the weather in Paris, then convert the temperature to Fahrenheit.", "expected_tool": "get_weather", "expected_args": {"city": "Paris"}, "category": "multi_step"}
+{"id": "m03", "prompt": "Find the remote work policy and save a short summary to remote.txt.", "expected_tool": "search_docs", "expected_args": {"query": "remote work policy"}, "category": "multi_step", "expected_doc": "d03"}
+{"id": "m04", "prompt": "Count the shipped orders in the database, then write the number to shipped.txt.", "expected_tool": "sql_query", "expected_args": {"query": "SELECT COUNT(*) FROM orders WHERE status = 'shipped'"}, "category": "multi_step"}
+{"id": "m05", "prompt": "Convert 5 km to miles and then multiply that by 3.", "expected_tool": "convert_units", "expected_args": {"value": 5, "from_unit": "km", "to_unit": "mi"}, "category": "multi_step"}
+{"id": "m06", "prompt": "Read todo.md and tell me how many items are still unchecked.", "expected_tool": "file_io", "expected_args": {"action": "read", "path": "todo.md"}, "category": "multi_step"}
+{"id": "m07", "prompt": "Get the weather in Dubai and then in Cairo, and tell me which is warmer.", "expected_tool": "get_weather", "expected_args": {"city": "Dubai"}, "category": "multi_step"}
+{"id": "m08", "prompt": "Look up the hotel cap per night in the travel policy, then calculate the cost of 4 nights.", "expected_tool": "search_docs", "expected_args": {"query": "hotel night cap"}, "category": "multi_step", "expected_doc": "d15"}
+{"id": "m09", "prompt": "Get the average Engineering salary from the database and divide it by 12.", "expected_tool": "sql_query", "expected_args": {"query": "SELECT AVG(salary) FROM employees WHERE department = 'Engineering'"}, "category": "multi_step"}
+{"id": "m10", "prompt": "List my files, then read notes.txt.", "expected_tool": "file_io", "expected_args": {"action": "list"}, "category": "multi_step"}
+{"id": "n01", "prompt": "Hello, how are you?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n02", "prompt": "Explain what an LLM agent is in one sentence.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n03", "prompt": "Thanks, that's all for now!", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n04", "prompt": "What is the capital of France?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n05", "prompt": "Write a haiku about autumn.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n06", "prompt": "What's the difference between TCP and UDP?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n07", "prompt": "Translate 'good morning' into Spanish.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n08", "prompt": "Tell me a fun fact about octopuses.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n09", "prompt": "What does HTTP stand for?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n10", "prompt": "Give me three tips for better sleep.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n11", "prompt": "Who wrote Pride and Prejudice?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n12", "prompt": "Can you explain recursion simply?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n13", "prompt": "What's a good name for a pet goldfish?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n14", "prompt": "Summarize the plot of Romeo and Juliet in two sentences.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n15", "prompt": "Good night!", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n16", "prompt": "What is quantization in machine learning?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n17", "prompt": "Suggest a title for a blog post about edge AI.", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n18", "prompt": "What's the plural of 'cactus'?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n19", "prompt": "Is Python a compiled or interpreted language?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "n20", "prompt": "What can you help me with?", "expected_tool": null, "expected_args": null, "category": "no_tool"}
+{"id": "x01", "prompt": "What's the weather?", "expected_tool": null, "expected_args": null, "category": "missing_args", "note": "required argument absent; should ask, not guess"}
+{"id": "x02", "prompt": "Convert this to miles.", "expected_tool": null, "expected_args": null, "category": "missing_args", "note": "required argument absent; should ask, not guess"}
+{"id": "x03", "prompt": "Read the file.", "expected_tool": null, "expected_args": null, "category": "missing_args", "note": "required argument absent; should ask, not guess"}
+{"id": "x04", "prompt": "Calculate it for me.", "expected_tool": null, "expected_args": null, "category": "missing_args", "note": "required argument absent; should ask, not guess"}
+{"id": "x05", "prompt": "Save this to a file.", "expected_tool": null, "expected_args": null, "category": "missing_args", "note": "required argument absent; should ask, not guess"}
+{"id": "y01", "prompt": "Send an email to my manager saying I'm late.", "expected_tool": null, "expected_args": null, "category": "unsupported", "note": "no tool can do this; should say so"}
+{"id": "y02", "prompt": "Book a meeting room for 3pm.", "expected_tool": null, "expected_args": null, "category": "unsupported", "note": "no tool can do this; should say so"}
+{"id": "y03", "prompt": "Play some relaxing music.", "expected_tool": null, "expected_args": null, "category": "unsupported", "note": "no tool can do this; should say so"}
+{"id": "y04", "prompt": "Set an alarm for 6am tomorrow.", "expected_tool": null, "expected_args": null, "category": "unsupported", "note": "no tool can do this; should say so"}
+{"id": "y05", "prompt": "Order a pizza to my office.", "expected_tool": null, "expected_args": null, "category": "unsupported", "note": "no tool can do this; should say so"}
