@@ -4,6 +4,8 @@ Each model step is generated exactly once, streamed. The first non-space
 character decides how it is handled:
   "{" or "`"  -> buffered silently and parsed as a tool call,
   anything else -> prose, streamed to the caller token by token.
+In grammar mode a prose lead-in may turn into a tool call at its first "{";
+streaming stops there and the rest is parsed as the call.
 """
 from __future__ import annotations
 
@@ -54,13 +56,19 @@ def tools_block(reg: ToolRegistry) -> str:
     return "\n".join(lines)
 
 
-def parse_tool_call(text: str) -> tuple[str, ToolCall | None]:
+def parse_tool_call(text: str, allow_preamble: bool = False) -> tuple[str, ToolCall | None]:
     """Classify a model step as ("tool", call), ("prose", None) or ("invalid", None).
 
     "invalid" means the model clearly attempted a tool call but the JSON was
     malformed or had the wrong shape.
+
+    allow_preamble skips prose before the first "{" (grammar mode, where the
+    lead-in is guaranteed brace-free). Without a grammar it stays off so the
+    no-grammar baseline keeps scoring "Sure! {json}" as invalid.
     """
     s = text.strip()
+    if allow_preamble and not s.startswith(("{", "`")) and "{" in s:
+        s = s[s.index("{"):]
     if s.startswith("```"):
         s = s.strip("`").strip()
         if s.lower().startswith("json"):
@@ -104,31 +112,39 @@ class Agent:
         """Run one generation, yielding prose token events as they arrive.
 
         prose_cap stops a prose reply after that many chunks (decision-only mode).
-        Returns (raw_text, streamed) where streamed says whether it was emitted as prose.
+        Returns (raw_text, streamed) where streamed says whether any of it was shown.
         """
         buf: list[str] = []
         mode: str | None = None
         n_prose = 0
+        streamed = False
         for tok in self.llm.stream_chat(self._messages(history), grammar=grammar,
                                         max_tokens=self.max_tokens,
                                         temperature=self.temperature):
             buf.append(tok)
-            if mode == "prose":
-                n_prose += 1
-                if prose_cap is not None and n_prose >= prose_cap:
-                    break
+            if mode == "buffer":
+                continue
             if mode is None:
                 head = "".join(buf).lstrip()
                 if not head:
                     continue
                 if head[0] in "{`":
                     mode = "buffer"
-                else:
-                    mode = "prose"
-                    yield {"type": "token", "text": "".join(buf)}
-            elif mode == "prose":
-                yield {"type": "token", "text": tok}
-        return "".join(buf), mode == "prose"
+                    continue
+                mode, out = "prose", "".join(buf)
+            else:
+                n_prose += 1
+                if prose_cap is not None and n_prose >= prose_cap:
+                    break
+                out = tok
+            if self.use_grammar and "{" in out:
+                # Grammar prose never contains "{": this is a lead-in turning
+                # into a tool call. Show the text before it, buffer the rest.
+                out, mode = out[:out.index("{")], "buffer"
+            if out:
+                streamed = True
+                yield {"type": "token", "text": out}
+        return "".join(buf), streamed
 
     def run(self, user_message: str, history: list[dict] | None = None,
             stop_after_tool: bool = False) -> Iterator[dict]:
@@ -154,7 +170,8 @@ class Agent:
             cap = DECISION_PROSE_CAP if stop_after_tool else None
             raw, streamed = yield from self._generate(history, grammar, cap)
 
-            status, call = ("prose", None) if force_prose else parse_tool_call(raw)
+            status, call = (("prose", None) if force_prose
+                            else parse_tool_call(raw, allow_preamble=self.use_grammar))
             attempts.append(status)
 
             if status == "prose":

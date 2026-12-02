@@ -85,6 +85,27 @@ def test_tool_call_json_is_never_streamed(registry):
     assert tokens == "2"
 
 
+def test_lead_in_then_tool_call_executes_in_grammar_mode(registry):
+    lead = "To calculate this, I'll use the calculator tool. Here's the JSON request:\n\n"
+    a = _agent(registry, lead + '{"tool":"calculator","arguments":{"expression":"0.17*2340"}}',
+               "17% of 2340 is 397.8.", use_grammar=True)
+    events = list(a.run("What is 17% of 2340?"))
+    done = events[-1]
+    assert done["attempts"] == ["tool", "prose"]
+    assert done["trace"][0]["result"]["output"] == 397.8
+    shown = "".join(e["text"] for e in events if e["type"] == "token")
+    assert "{" not in shown and shown.endswith("17% of 2340 is 397.8.")
+    # history keeps the clean call, not the lead-in
+    assert done["history"][1]["content"].startswith('{"tool": "calculator"')
+
+
+def test_lead_in_stays_invalid_without_grammar(registry):
+    assert parse_tool_call('Sure: {"tool":"x"}', allow_preamble=True)[0] == "tool"
+    a = _agent(registry, 'Sure: {"tool":"calculator","arguments":{"expression":"1"}}',
+               '{"tool":"calculator","arguments":{"expression":"1"}}', "1.")
+    assert a.step("1?")["attempts"] == ["invalid", "tool", "prose"]
+
+
 def test_grammar_is_passed_to_model(registry):
     llm = FakeLLM(["hello"])
     Agent(llm, registry, use_grammar=True).step("hi")

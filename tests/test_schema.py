@@ -66,7 +66,10 @@ def test_prose_only_grammar_rejects_json():
     ('{"tool":"get_weather","arguments":{"city":"Paris","units":"kelvin"}}', False),  # enum
     ('{"tool":"convert_units","arguments":{"value":"1","from_unit":"km","to_unit":"mi"}}', False),
     ('{"tool": calculator, "arguments": {"expression": "1"}}', False),   # unquoted name
-    ("Sure! {\"tool\": \"calculator\"}", False),                         # prose + json
+    ("Sure! {\"tool\": \"calculator\"}", False),                         # lead-in + bad call
+    ('I will use the calculator: {"tool":"calculator","arguments":{"expression":"2+2"}}', True),
+    ('Sure! {"tool":"set_timer","arguments":{"seconds":3}}', False),    # lead-in + fake tool
+    ('Here: {"tool":"calculator","arguments":{"expression":"1"}} done', False),  # trailing text
 ])
 def test_grammar_language(registry, text, ok):
     assert grammar_accepts(compile_grammar(registry.specs()), text) is ok

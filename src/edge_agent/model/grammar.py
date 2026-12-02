@@ -6,7 +6,12 @@ The grammar allows exactly two kinds of output:
   registered tool and the arguments object is typed *per tool*: required
   params first (in declaration order), then any subset of optional params
   (in declaration order), enums restricted to their allowed values;
-* plain prose that contains no "{" (so a reply can never be a half-JSON blob).
+* plain prose that contains no "{" (so a reply can never be a half-JSON blob);
+* a short prose lead-in followed by a tool call ("I'll use the calculator: {...}").
+  Small models like to announce a call before making it; without this branch
+  the first prose token commits them to prose, "{" is banned, and they emit a
+  brace-less imitation of the call that never executes. The lead-in still
+  cannot contain "{", so the first "{" always starts the (fully typed) call.
 
 Hallucinated tools, unknown argument names, wrong JSON types, missing required
 arguments and malformed JSON are therefore all impossible under the grammar.
@@ -97,7 +102,7 @@ def compile_grammar(specs: list[ToolSpec], allow_prose: bool = True) -> str:
         calls.append(call)
         rules.extend(r)
     lines = [
-        "root ::= tool-call | prose" if allow_prose else "root ::= tool-call",
+        "root ::= prose? tool-call | prose" if allow_prose else "root ::= tool-call",
         f'tool-call ::= "{{" ws {_lit(json.dumps("tool"))} ws ":" ws ( {" | ".join(calls)} ) ws "}}"',
         *rules,
     ]
