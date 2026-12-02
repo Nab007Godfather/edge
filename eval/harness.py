@@ -163,7 +163,7 @@ def run_items(agent: Agent, registry: ToolRegistry, items: list[EvalItem],
 def evaluate(model_path: str, use_grammar: bool, limit: int | None = None,
              dataset: str = "eval/dataset.jsonl", n_threads: int | None = None,
              seed: int = 0, categories: list[str] | None = None,
-             full_turn: bool = False, use_router: bool = True) -> dict:
+             full_turn: bool = False, use_router: bool = False) -> dict:
     from edge_agent.model.llm import LLM
 
     items = load(dataset)
@@ -235,8 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
     ap.add_argument("--no-grammar", action="store_true")
-    ap.add_argument("--no-router", action="store_true",
-                    help="skip the tool/none routing step (grammar mode only)")
+    ap.add_argument("--router", action="store_true",
+                    help="enable the experimental tool/none routing step (grammar mode only)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--category", action="append", help="only these categories (repeatable)")
     ap.add_argument("--dataset", default="eval/dataset.jsonl")
@@ -253,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
 
     res = evaluate(a.model, use_grammar=not a.no_grammar, limit=a.limit, dataset=a.dataset,
                    n_threads=a.threads, seed=a.seed, categories=a.category,
-                   full_turn=a.full_turn, use_router=not a.no_router)
+                   full_turn=a.full_turn, use_router=a.router)
     print_report(res)
 
     if a.out:

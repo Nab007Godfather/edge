@@ -135,7 +135,7 @@ def test_parse_tool_call_variants():
 def test_router_picks_tool_then_constrains_call_to_it(registry):
     llm = FakeLLM(["calculator", '{"tool":"calculator","arguments":{"expression":"2+2"}}',
                    "none", "It is 4."])
-    a = Agent(llm, registry, use_grammar=True)
+    a = Agent(llm, registry, use_grammar=True, use_router=True)
     out = a.step("2+2?")
     assert out["routes"] == ["calculator", "none"]
     assert out["attempts"] == ["tool", "prose"]
@@ -148,7 +148,7 @@ def test_router_picks_tool_then_constrains_call_to_it(registry):
 
 def test_router_none_answers_in_prose(registry):
     llm = FakeLLM(["none", "Paris."])
-    out = Agent(llm, registry, use_grammar=True).step("Capital of France?")
+    out = Agent(llm, registry, use_grammar=True, use_router=True).step("Capital of France?")
     assert out["reply"] == "Paris." and out["trace"] == []
     assert llm.calls[1]["grammar"] == PROSE_ONLY_GRAMMAR
     # the routing note is only shown to the router, not kept in history
@@ -157,9 +157,15 @@ def test_router_none_answers_in_prose(registry):
 
 def test_unrecognised_route_falls_back_to_combined_grammar(registry):
     llm = FakeLLM(["maybe", "Hello!"])
-    a = Agent(llm, registry, use_grammar=True)
+    a = Agent(llm, registry, use_grammar=True, use_router=True)
     assert a.step("hi")["reply"] == "Hello!"
     assert llm.calls[1]["grammar"] == a.grammar
+
+
+def test_router_is_off_by_default(registry):
+    llm = FakeLLM(["Hi!"])
+    out = Agent(llm, registry, use_grammar=True).step("hi")
+    assert out["routes"] == [] and len(llm.calls) == 1
 
 
 def test_router_is_off_without_grammar(registry):

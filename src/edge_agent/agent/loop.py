@@ -52,9 +52,11 @@ INVALID_CALL_FEEDBACK = (
 # enough to catch "Sure! {json}" preambles without generating a whole essay.
 DECISION_PROSE_CAP = 64
 FORCE_ANSWER_NOTE ="Tool budget exhausted. Answer the user now in plain prose using the results above."
-# Router step (grammar mode): before each reply the model must name the one
+# Optional router step (grammar mode, off by default): before each reply the model must name the one
 # tool to call next, or "none". A free-form step lets a small model commit to
 # prose with its first word ("I'm not aware of..."); a forced choice does not.
+# Measured on Llama 3.2 3B (120 items): it fixed knowledge-base misses but
+# over-called tools (no_tool 90% -> 35%) and cut task accuracy 50% -> 44%.
 ROUTER_NOTE = (
     "Before replying, decide what to do next. Reply with ONLY the name of the one "
     "tool to call, or none to reply to the user in plain prose. Choose none for "
@@ -117,7 +119,7 @@ def parse_tool_call(text: str, allow_preamble: bool = False) -> tuple[str, ToolC
 class Agent:
     def __init__(self, llm: ChatModel, registry: ToolRegistry, *,
                  max_tool_retries: int = 2, max_steps: int = 4,
-                 use_grammar: bool = True, use_router: bool = True,
+                 use_grammar: bool = True, use_router: bool = False,
                  max_tokens: int = 512, temperature: float = 0.0):
         self.llm = llm
         self.reg = registry
