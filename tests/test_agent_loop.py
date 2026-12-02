@@ -1,5 +1,5 @@
 from edge_agent.agent.loop import Agent, parse_tool_call
-from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR
+from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR, compile_grammar
 from tests.fake_model import FakeLLM
 
 
@@ -55,7 +55,7 @@ def test_tool_error_is_fed_back_to_model(registry):
 def test_repeated_identical_call_forces_prose(registry):
     call = '{"tool":"calculator","arguments":{"expression":"1+1"}}'
     llm = FakeLLM([call, call, "It is 2."])
-    out = Agent(llm, registry, use_grammar=True).step("1+1")
+    out = Agent(llm, registry, use_grammar=True, use_router=False).step("1+1")
     assert out["reply"] == "It is 2."
     assert llm.calls[-1]["grammar"] == PROSE_ONLY_GRAMMAR
 
@@ -88,7 +88,7 @@ def test_tool_call_json_is_never_streamed(registry):
 def test_lead_in_then_tool_call_executes_in_grammar_mode(registry):
     lead = "To calculate this, I'll use the calculator tool. Here's the JSON request:\n\n"
     a = _agent(registry, lead + '{"tool":"calculator","arguments":{"expression":"0.17*2340"}}',
-               "17% of 2340 is 397.8.", use_grammar=True)
+               "17% of 2340 is 397.8.", use_grammar=True, use_router=False)
     events = list(a.run("What is 17% of 2340?"))
     done = events[-1]
     assert done["attempts"] == ["tool", "prose"]
@@ -108,7 +108,7 @@ def test_lead_in_stays_invalid_without_grammar(registry):
 
 def test_grammar_is_passed_to_model(registry):
     llm = FakeLLM(["hello"])
-    Agent(llm, registry, use_grammar=True).step("hi")
+    Agent(llm, registry, use_grammar=True, use_router=False).step("hi")
     assert "tool-call" in llm.calls[0]["grammar"]
 
 
@@ -128,3 +128,40 @@ def test_parse_tool_call_variants():
     assert parse_tool_call('{"tool":"x","arguments":[1]}')[0] == "invalid"
     assert parse_tool_call('Sure: {"tool":"x"}')[0] == "invalid"
     assert parse_tool_call("Just prose.")[0] == "prose"
+
+
+# --- router step (grammar mode) ---------------------------------------------
+
+def test_router_picks_tool_then_constrains_call_to_it(registry):
+    llm = FakeLLM(["calculator", '{"tool":"calculator","arguments":{"expression":"2+2"}}',
+                   "none", "It is 4."])
+    a = Agent(llm, registry, use_grammar=True)
+    out = a.step("2+2?")
+    assert out["routes"] == ["calculator", "none"]
+    assert out["attempts"] == ["tool", "prose"]
+    assert out["reply"] == "It is 4."
+    assert llm.calls[0]["grammar"] == a.router_grammar
+    calc = next(s for s in registry.specs() if s.name == "calculator")
+    assert llm.calls[1]["grammar"] == compile_grammar([calc], allow_prose=False)
+    assert llm.calls[3]["grammar"] == PROSE_ONLY_GRAMMAR
+
+
+def test_router_none_answers_in_prose(registry):
+    llm = FakeLLM(["none", "Paris."])
+    out = Agent(llm, registry, use_grammar=True).step("Capital of France?")
+    assert out["reply"] == "Paris." and out["trace"] == []
+    assert llm.calls[1]["grammar"] == PROSE_ONLY_GRAMMAR
+    # the routing note is only shown to the router, not kept in history
+    assert all("Before replying" not in m["content"] for m in out["history"])
+
+
+def test_unrecognised_route_falls_back_to_combined_grammar(registry):
+    llm = FakeLLM(["maybe", "Hello!"])
+    a = Agent(llm, registry, use_grammar=True)
+    assert a.step("hi")["reply"] == "Hello!"
+    assert llm.calls[1]["grammar"] == a.grammar
+
+
+def test_router_is_off_without_grammar(registry):
+    a = Agent(FakeLLM(["Hi!"]), registry, use_grammar=False, use_router=True)
+    assert not a.use_router and a.step("hi")["routes"] == []

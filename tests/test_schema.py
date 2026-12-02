@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR, compile_grammar
+from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR, compile_grammar, compile_router_grammar
 from edge_agent.schemas import ToolSpec
 from edge_agent.tools.builtin import TOOL_NAMES
 from tests.gbnf_regex import grammar_accepts
@@ -73,3 +73,11 @@ def test_prose_only_grammar_rejects_json():
 ])
 def test_grammar_language(registry, text, ok):
     assert grammar_accepts(compile_grammar(registry.specs()), text) is ok
+
+
+def test_router_grammar_admits_only_tool_names_or_none(registry):
+    g = compile_router_grammar(registry.specs())
+    for name in [s.name for s in registry.specs()] + ["none"]:
+        assert grammar_accepts(g, name)
+    for bad in ["None", "set_timer", "I'm not sure", "search_docs please"]:
+        assert not grammar_accepts(g, bad)

@@ -121,7 +121,8 @@ def run_items(agent: Agent, registry: ToolRegistry, items: list[EvalItem],
                 "id": it.id, "category": it.category, "failure": failure,
                 "expected_tool": it.expected_tool, "pred_tool": pred_tool,
                 "expected_args": it.expected_args, "pred_args": pred_args,
-                "first_attempt": first_status, "reply": (out["reply"] or "")[:200],
+                "first_attempt": first_status,
+                "route": (out.get("routes") or [None])[0], "reply": (out["reply"] or "")[:200],
             })
         records.append({"id": it.id, "task_ok": bool(args_ok), "tool_ok": bool(tool_ok),
                         "pred_tool": pred_tool, "latency_s": round(dt, 3)})
@@ -162,7 +163,7 @@ def run_items(agent: Agent, registry: ToolRegistry, items: list[EvalItem],
 def evaluate(model_path: str, use_grammar: bool, limit: int | None = None,
              dataset: str = "eval/dataset.jsonl", n_threads: int | None = None,
              seed: int = 0, categories: list[str] | None = None,
-             full_turn: bool = False) -> dict:
+             full_turn: bool = False, use_router: bool = True) -> dict:
     from edge_agent.model.llm import LLM
 
     items = load(dataset)
@@ -174,13 +175,15 @@ def evaluate(model_path: str, use_grammar: bool, limit: int | None = None,
     llm = LLM(model_path, n_threads=n_threads, seed=seed)
     with tempfile.TemporaryDirectory() as tmp:
         registry = build_registry(Path(tmp) / "workspace")
-        agent = Agent(llm, registry, use_grammar=use_grammar, temperature=0.0)
+        agent = Agent(llm, registry, use_grammar=use_grammar, use_router=use_router,
+                      temperature=0.0)
         res = run_items(agent, registry, items, full_turn=full_turn)
 
     return {
         "model": os.path.basename(model_path),
         "model_size_gb": round(os.path.getsize(model_path) / 1e9, 2),
         "grammar": use_grammar,
+        "router": agent.use_router,
         "full_turn": full_turn,
         "dataset": dataset,
         "dataset_sha256": hashlib.sha256(Path(dataset).read_bytes()).hexdigest()[:16],
@@ -213,7 +216,7 @@ def _fmt(ci: dict[str, float]) -> str:
 
 
 def print_report(res: dict) -> None:
-    print(f"\nmodel   : {res['model']}  grammar={res['grammar']}")
+    print(f"\nmodel   : {res['model']}  grammar={res['grammar']}  router={res.get('router')}")
     print(f"n       : {res['n']}  (tool={res['n_tool_items']}, no-tool={res['n_no_tool_items']})")
     for key in ("task_accuracy", "tool_selection_accuracy", "argument_accuracy",
                 "valid_json_rate", "schema_valid_rate", "no_tool_precision", "no_tool_recall"):
@@ -232,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
     ap.add_argument("--no-grammar", action="store_true")
+    ap.add_argument("--no-router", action="store_true",
+                    help="skip the tool/none routing step (grammar mode only)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--category", action="append", help="only these categories (repeatable)")
     ap.add_argument("--dataset", default="eval/dataset.jsonl")
@@ -248,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
 
     res = evaluate(a.model, use_grammar=not a.no_grammar, limit=a.limit, dataset=a.dataset,
                    n_threads=a.threads, seed=a.seed, categories=a.category,
-                   full_turn=a.full_turn)
+                   full_turn=a.full_turn, use_router=not a.no_router)
     print_report(res)
 
     if a.out:

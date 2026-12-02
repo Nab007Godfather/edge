@@ -63,7 +63,8 @@ def default_agent_factory() -> Agent:
               n_threads=settings.n_threads, seed=settings.seed)
     return Agent(llm, build_registry(settings.workspace_dir),
                  max_tool_retries=settings.max_tool_retries, max_steps=settings.max_steps,
-                 use_grammar=settings.use_grammar, max_tokens=settings.max_tokens,
+                 use_grammar=settings.use_grammar,
+                 use_router=settings.use_router, max_tokens=settings.max_tokens,
                  temperature=settings.temperature)
 
 

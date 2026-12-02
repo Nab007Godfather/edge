@@ -12,7 +12,8 @@ from __future__ import annotations
 import json
 from typing import Any, Generator, Iterator, Protocol
 
-from edge_agent.model.grammar import PROSE_ONLY_GRAMMAR, compile_grammar
+from edge_agent.model.grammar import (PROSE_ONLY_GRAMMAR, ROUTE_NONE, compile_grammar,
+                                      compile_router_grammar)
 from edge_agent.schemas import ToolCall, ToolResult
 from edge_agent.tools.registry import ToolRegistry
 
@@ -51,6 +52,17 @@ INVALID_CALL_FEEDBACK = (
 # enough to catch "Sure! {json}" preambles without generating a whole essay.
 DECISION_PROSE_CAP = 64
 FORCE_ANSWER_NOTE ="Tool budget exhausted. Answer the user now in plain prose using the results above."
+# Router step (grammar mode): before each reply the model must name the one
+# tool to call next, or "none". A free-form step lets a small model commit to
+# prose with its first word ("I'm not aware of..."); a forced choice does not.
+ROUTER_NOTE = (
+    "Before replying, decide what to do next. Reply with ONLY the name of the one "
+    "tool to call, or none to reply to the user in plain prose. Choose none for "
+    "chat, general knowledge that is the same everywhere, requests no tool can do, "
+    "a required argument the user has not given, or when tool results above "
+    "already answer the user. Questions about this company's own rules or facts "
+    "need search_docs."
+)
 
 
 class ChatModel(Protocol):
@@ -105,20 +117,32 @@ def parse_tool_call(text: str, allow_preamble: bool = False) -> tuple[str, ToolC
 class Agent:
     def __init__(self, llm: ChatModel, registry: ToolRegistry, *,
                  max_tool_retries: int = 2, max_steps: int = 4,
-                 use_grammar: bool = True, max_tokens: int = 512,
-                 temperature: float = 0.0):
+                 use_grammar: bool = True, use_router: bool = True,
+                 max_tokens: int = 512, temperature: float = 0.0):
         self.llm = llm
         self.reg = registry
         self.max_tool_retries = max_tool_retries
         self.max_steps = max_steps
         self.use_grammar = use_grammar
+        self.use_router = use_router and use_grammar   # routing needs constrained decoding
         self.max_tokens = max_tokens
         self.temperature = temperature
-        self.grammar = compile_grammar(registry.specs()) if use_grammar else None
+        specs = registry.specs()
+        self.grammar = compile_grammar(specs) if use_grammar else None
+        self.router_grammar = compile_router_grammar(specs) if self.use_router else None
+        self.tool_grammars = ({s.name: compile_grammar([s], allow_prose=False) for s in specs}
+                              if self.use_router else {})
         self.system_prompt = SYSTEM_PROMPT.replace("__TOOLS__", tools_block(registry))
 
     def _messages(self, history: list[dict]) -> list[dict]:
         return [{"role": "system", "content": self.system_prompt}] + history
+
+    def _route(self, history: list[dict]) -> str | None:
+        """Ask for the next action: a tool name, "none", or None if unrecognised."""
+        msgs = self._messages(history) + [{"role": "system", "content": ROUTER_NOTE}]
+        choice = "".join(self.llm.stream_chat(msgs, grammar=self.router_grammar,
+                                              max_tokens=8, temperature=0.0)).strip()
+        return choice if choice == ROUTE_NONE or choice in self.tool_grammars else None
 
     def _generate(self, history: list[dict], grammar: str | None,
                   prose_cap: int | None = None) -> Generator[dict, None, tuple[str, bool]]:
@@ -170,6 +194,7 @@ class Agent:
         history = list(history or []) + [{"role": "user", "content": user_message}]
         trace: list[dict[str, Any]] = []
         attempts: list[str] = []      # per model step: "tool" | "prose" | "invalid"
+        routes: list[str | None] = []  # router decisions, when the router is on
         retries = 0
         steps = 0
         last_call: tuple[str, str] | None = None
@@ -178,12 +203,19 @@ class Agent:
         while True:
             if force_prose:
                 grammar = PROSE_ONLY_GRAMMAR if self.use_grammar else None
+            elif self.use_router:
+                route = self._route(history)
+                routes.append(route)
+                if route == ROUTE_NONE:
+                    grammar = PROSE_ONLY_GRAMMAR
+                else:   # the chosen tool's call only; unrecognised -> combined grammar
+                    grammar = self.tool_grammars.get(route, self.grammar)
             else:
                 grammar = self.grammar
             cap = DECISION_PROSE_CAP if stop_after_tool else None
             raw, streamed = yield from self._generate(history, grammar, cap)
 
-            status, call = (("prose", None) if force_prose
+            status, call = (("prose", None) if force_prose or grammar == PROSE_ONLY_GRAMMAR
                             else parse_tool_call(raw, allow_preamble=self.use_grammar))
             attempts.append(status)
 
@@ -193,7 +225,7 @@ class Agent:
                     yield {"type": "token", "text": raw}
                 history.append({"role": "assistant", "content": reply})
                 yield {"type": "done", "reply": reply, "trace": trace,
-                       "attempts": attempts, "history": history}
+                       "attempts": attempts, "routes": routes, "history": history}
                 return
 
             if status == "invalid":
@@ -202,7 +234,7 @@ class Agent:
                               "result": ToolResult(ok=False, error="malformed tool call",
                                                    error_kind="invalid_args").model_dump()})
                 if retries > self.max_tool_retries:
-                    yield from self._fail(history, trace, attempts, "malformed tool call")
+                    yield from self._fail(history, trace, attempts, "malformed tool call", routes)
                     return
                 history.append({"role": "assistant", "content": raw})
                 history.append({"role": "user", "content": INVALID_CALL_FEEDBACK})
@@ -217,13 +249,13 @@ class Agent:
                    "error": result.error}
             if stop_after_tool:
                 yield {"type": "done", "reply": "", "trace": trace,
-                       "attempts": attempts, "history": history}
+                       "attempts": attempts, "routes": routes, "history": history}
                 return
 
             if not result.ok:
                 retries += 1
                 if retries > self.max_tool_retries:
-                    yield from self._fail(history, trace, attempts, result.error)
+                    yield from self._fail(history, trace, attempts, result.error, routes)
                     return
 
             history.append({"role": "assistant",
@@ -240,10 +272,10 @@ class Agent:
                 history.append({"role": "user", "content": FORCE_ANSWER_NOTE})
             last_call = key if result.ok else None
 
-    def _fail(self, history, trace, attempts, error) -> Iterator[dict]:
+    def _fail(self, history, trace, attempts, error, routes=None) -> Iterator[dict]:
         reply = f"I couldn't complete that (last error: {error})."
         yield {"type": "token", "text": reply}
-        yield {"type": "done", "reply": reply, "trace": trace, "attempts": attempts,
+        yield {"type": "done", "reply": reply, "trace": trace, "attempts": attempts, "routes": routes or [],
                "history": history + [{"role": "assistant", "content": reply}]}
 
     def step(self, user_message: str, history: list[dict] | None = None,

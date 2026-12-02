@@ -92,6 +92,15 @@ def _tool_rules(spec: ToolSpec) -> tuple[str, list[str]]:
     return call, rules
 
 
+ROUTE_NONE = "none"
+
+
+def compile_router_grammar(specs: list[ToolSpec]) -> str:
+    """A grammar that admits exactly one tool name, or "none" (answer in prose)."""
+    names = [s.name for s in specs] + [ROUTE_NONE]
+    return "root ::= " + " | ".join(_lit(n) for n in names) + "\n"
+
+
 def compile_grammar(specs: list[ToolSpec], allow_prose: bool = True) -> str:
     """Build a GBNF grammar that only admits valid tool calls (and optionally prose)."""
     if not specs:

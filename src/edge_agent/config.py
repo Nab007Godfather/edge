@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     n_threads: int | None = None  # None => physical cores (see LLM)
     seed: int = 0
     use_grammar: bool = True
+    use_router: bool = True       # pick tool/none before replying (grammar mode)
     max_tool_retries: int = 2
     max_steps: int = 4            # max tool calls per user turn
     temperature: float = 0.0

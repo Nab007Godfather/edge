@@ -13,6 +13,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", default=settings.model_path)
     ap.add_argument("--threads", type=int, default=settings.n_threads)
     ap.add_argument("--no-grammar", action="store_true")
+    ap.add_argument("--no-router", action="store_true")
     a = ap.parse_args(argv)
 
     from edge_agent.agent.loop import Agent
@@ -22,7 +23,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"loading {a.model} ...", file=sys.stderr)
     llm = LLM(a.model, n_ctx=settings.n_ctx, n_threads=a.threads, seed=settings.seed)
     agent = Agent(llm, build_registry(settings.workspace_dir),
-                  use_grammar=not a.no_grammar, max_steps=settings.max_steps,
+                  use_grammar=not a.no_grammar,
+                  use_router=settings.use_router and not a.no_router, max_steps=settings.max_steps,
                   max_tool_retries=settings.max_tool_retries, max_tokens=settings.max_tokens)
     print("ready. Ctrl-D or /quit to exit, /reset to clear history.", file=sys.stderr)
 
