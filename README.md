@@ -94,8 +94,48 @@ uvicorn edge_agent.server.app:app --port 8000      # HTTP + WebSocket
 python -m eval.harness --model models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --out eval_results.json
 python benchmarks/speed.py --model models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --threads 4
 ```
-Flags: `--no-grammar` (baseline), `--router` (experimental routing step),
-`--limit N`, `--category NAME`.
+Flags: `--no-grammar` (baseline), `--format legacy|native`, `--few-shot`,
+`--router off|generate|prob` with `--router-threshold`, `--lora adapter.gguf`,
+`--split dev|test`, `--limit N`, `--category NAME`.
+
+## Evaluation protocol
+- **dev** (`eval/dataset.jsonl`, 120 items): the prompt and tools were iterated
+  against it, so its scores are optimistic. Use it for tuning.
+- **test** (`eval/test.jsonl`, 120 held-out items, same category mix): never
+  tune against it. Run each configuration you report on it once.
+- `tests/test_dataset.py` checks that every expected call executes, that the
+  splits share no prompt, and that no prompt example or training example
+  duplicates or closely resembles an eval prompt.
+
+## Experiments (structural changes)
+Each change is behind a flag, so it can be measured against the baseline on
+the same split. Run on `--split test` and fill in the table.
+
+| Config | Flags | Test task acc. |
+|---|---|---|
+| Baseline | (none) | TODO |
+| Native Llama format | `--format native` | TODO |
+| + worked examples | `--format native --few-shot` | TODO |
+| + probability router | `--format native --router prob --router-threshold 0.9` | TODO |
+| LoRA fine-tune | `--format native --lora train/out/adapter.gguf` (see `train/README.md`) | TODO |
+| 8B reference | `--model models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` (`EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh`) | TODO |
+
+- **Native format:** calls are written as `{"name", "parameters"}`, the tool
+  definitions go in the first user turn as JSON schemas, and tool results use
+  the `ipython` role, matching Meta's Llama 3.2 tool-calling format.
+- **Probability router:** on the first step of a turn it scores "which tool, or
+  none" from next-token probabilities (one forward pass, no sampling). It forces
+  that tool only when the probability is at or above the threshold; otherwise the
+  model decides as usual, so it can add calls but never remove them. Each item's
+  router probabilities are saved in the results JSON, so you can pick the
+  threshold on dev.
+- **Tool changes (always on):**
+  - `sql_query` takes `?` placeholders plus a `params` list, so values are no
+    longer quoted inside the JSON string.
+  - The `calculator` and `convert_units` descriptions now direct unit questions
+    to `convert_units`.
+- **Quick check before a long run:**
+  `python scripts/smoke_structured.py --model <gguf> [--lora <adapter.gguf>]`.
 
 **Low on RAM?** The 3B Q4_K_M model needs about 3.5 GB. It runs on a free Kaggle
 CPU notebook (Internet on, accelerator None). Clone the repo, run

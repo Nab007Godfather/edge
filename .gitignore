@@ -221,3 +221,6 @@ __marimo__/
 
 # Model weights (download with scripts/download_models.sh)
 models/
+
+# Fine-tuning outputs (generated data, adapters, checkpoints)
+train/out/
