@@ -13,5 +13,11 @@ huggingface-cli download "$REPO" \
             "Llama-3.2-3B-Instruct-f16.gguf" \
   --local-dir models/
 
+# Optional reference model (~4.9 GB): how much of the error is model size?
+#   EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh
+if [ "${EDGE_DOWNLOAD_8B:-0}" = "1" ]; then
+  huggingface-cli download bartowski/Meta-Llama-3.1-8B-Instruct-GGUF     --include "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf" --local-dir models/
+fi
+
 echo "done. files:"
 ls -lh models/

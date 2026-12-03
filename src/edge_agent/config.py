@@ -17,7 +17,11 @@ class Settings(BaseSettings):
     n_threads: int | None = None  # None => physical cores (see LLM)
     seed: int = 0
     use_grammar: bool = True
-    use_router: bool = False      # experimental tool/none routing step; hurt eval accuracy
+    call_format: str = "legacy"   # legacy {tool, arguments} | native {name, parameters}
+    few_shot: bool = False        # worked examples in the system prompt
+    router: str = "off"           # off | generate (hurt accuracy) | prob
+    router_threshold: float = 0.9 # prob router: min probability to force a tool
+    lora_path: str | None = None  # GGUF LoRA adapter (see train/README.md)
     max_tool_retries: int = 2
     max_steps: int = 4            # max tool calls per user turn
     temperature: float = 0.0

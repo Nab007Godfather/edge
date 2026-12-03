@@ -40,6 +40,8 @@ sql     ::= "\"" sql-char* sql-end "\""
 sql-char ::= [^"\\\x00-\x1f] | sql-esc
 sql-end ::= [^"\\\x00-\x1f =<>!,(] | sql-esc
 sql-esc ::= "\\" ( ["/bfnrt'] | "u" [0-9a-fA-F]{4} )
+list    ::= "[" ws ( list-item ( ws "," ws list-item )* )? ws "]"
+list-item ::= string | number
 '''
 # "sql" is a JSON string with two extra rules, both from Llama 3.2 3B output:
 # * it may not end in whitespace or an operator. The model wrote
@@ -68,7 +70,7 @@ def _value_rule(spec: ToolSpec, pname: str) -> str:
     if enum:
         return "( " + " | ".join(_lit(json.dumps(v)) for v in enum) + " )"
     t = spec.params[pname]
-    if t in ("string", "integer", "number", "boolean", "sql"):
+    if t in ("string", "integer", "number", "boolean", "sql", "list"):
         return t
     raise ValueError(f"{spec.name}.{pname}: unsupported type {t!r}")
 
@@ -77,7 +79,12 @@ def _kv(spec: ToolSpec, pname: str) -> str:
     return f'{_lit(json.dumps(pname))} ws ":" ws {_value_rule(spec, pname)}'
 
 
-def _tool_rules(spec: ToolSpec) -> tuple[str, list[str]]:
+# JSON keys of a tool call: our original format, and the one Llama 3.x was
+# trained on for JSON tool calling ({"name": ..., "parameters": ...}).
+CALL_KEYS = {"legacy": ("tool", "arguments"), "native": ("name", "parameters")}
+
+
+def _tool_rules(spec: ToolSpec, args_key: str = "arguments") -> tuple[str, list[str]]:
     """Return (call-rule-name, rules) for one tool."""
     base = _rule_name("tool", spec.name)
     required = [p for p in spec.params if p in spec.required]
@@ -106,7 +113,7 @@ def _tool_rules(spec: ToolSpec) -> tuple[str, list[str]]:
     rules.append(f'{args} ::= "{{" ws {body} ws "}}"' if body else f'{args} ::= "{{" ws "}}"')
     call = _rule_name(base, "call")
     rules.append(f'{call} ::= {_lit(json.dumps(spec.name))} ws "," ws '
-                 f'{_lit(json.dumps("arguments"))} ws ":" ws {args}')
+                 f'{_lit(json.dumps(args_key))} ws ":" ws {args}')
     return call, rules
 
 
@@ -119,18 +126,20 @@ def compile_router_grammar(specs: list[ToolSpec]) -> str:
     return "root ::= " + " | ".join(_lit(n) for n in names) + "\n"
 
 
-def compile_grammar(specs: list[ToolSpec], allow_prose: bool = True) -> str:
+def compile_grammar(specs: list[ToolSpec], allow_prose: bool = True,
+                    call_format: str = "legacy") -> str:
     """Build a GBNF grammar that only admits valid tool calls (and optionally prose)."""
     if not specs:
         raise ValueError("need at least one ToolSpec")
+    name_key, args_key = CALL_KEYS[call_format]
     calls, rules = [], []
     for s in specs:
-        call, r = _tool_rules(s)
+        call, r = _tool_rules(s, args_key)
         calls.append(call)
         rules.extend(r)
     lines = [
         "root ::= prose? tool-call | prose" if allow_prose else "root ::= tool-call",
-        f'tool-call ::= "{{" ws {_lit(json.dumps("tool"))} ws ":" ws ( {" | ".join(calls)} ) ws "}}"',
+        f'tool-call ::= "{{" ws {_lit(json.dumps(name_key))} ws ":" ws ( {" | ".join(calls)} ) ws "}}"',
         *rules,
     ]
     if allow_prose:

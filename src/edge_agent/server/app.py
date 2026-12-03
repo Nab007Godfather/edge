@@ -60,11 +60,13 @@ def default_agent_factory() -> Agent:
     from edge_agent.tools.builtin import build_registry
 
     llm = LLM(settings.model_path, n_ctx=settings.n_ctx,
-              n_threads=settings.n_threads, seed=settings.seed)
+              n_threads=settings.n_threads, seed=settings.seed, lora_path=settings.lora_path)
     return Agent(llm, build_registry(settings.workspace_dir),
                  max_tool_retries=settings.max_tool_retries, max_steps=settings.max_steps,
                  use_grammar=settings.use_grammar,
-                 use_router=settings.use_router, max_tokens=settings.max_tokens,
+                 router=settings.router, router_threshold=settings.router_threshold,
+                 call_format=settings.call_format, few_shot=settings.few_shot,
+                 max_tokens=settings.max_tokens,
                  temperature=settings.temperature)
 
 

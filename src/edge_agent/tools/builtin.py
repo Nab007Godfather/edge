@@ -49,9 +49,9 @@ class BuiltinTools:
             for d, s in hits
         ])
 
-    def sql_query(self, query: str) -> ToolResult:
+    def sql_query(self, query: str, params: list | None = None) -> ToolResult:
         try:
-            return ToolResult(ok=True, output=self.db.query(query))
+            return ToolResult(ok=True, output=self.db.query(query, params))
         except Exception as e:
             return _err(e)
 
@@ -99,12 +99,14 @@ SPECS = [
     ToolSpec(
         name="sql_query",
         description=f"Run one read-only SQLite SELECT. Tables: {SCHEMA_SUMMARY}. "
-                    "Quote text values with single quotes, e.g. "
-                    "SELECT name FROM employees WHERE city = 'Lisbon'.",
-        params={"query": "sql"}, required=["query"]),
+                    "Write each text or date value as a ? placeholder and list the "
+                    "values in params, e.g. query \"SELECT name FROM employees WHERE "
+                    "city = ?\" with params [\"Lisbon\"].",
+        params={"query": "sql", "params": "list"}, required=["query"]),
     ToolSpec(
         name="calculator",
-        description="Evaluate an arithmetic expression, e.g. '(3+4)*2', '2**10', 'sqrt(16)'.",
+        description="Arithmetic on plain numbers, e.g. '(3+4)*2', '2**10', 'sqrt(16)'. "
+                    "Quantities with units (km, kg, °F, cups...) go to convert_units.",
         params={"expression": "string"}, required=["expression"]),
     ToolSpec(
         name="file_io",
@@ -117,8 +119,9 @@ SPECS = [
         params={"city": "string", "units": "enum:metric|imperial"}, required=["city"]),
     ToolSpec(
         name="convert_units",
-        description="Convert a value between units of length, mass, volume, time, speed, "
-                    "data size or temperature, e.g. km->mi, lb->kg, F->C.",
+        description="Convert a quantity from one unit to another (length, mass, volume, "
+                    "time, speed, data size, temperature), e.g. 10 km to mi, 75 kg to lb, "
+                    "100 F to C. Use it for every 'how many X is Y' unit question.",
         params={"value": "number", "from_unit": "string", "to_unit": "string"},
         required=["value", "from_unit", "to_unit"]),
 ]

@@ -13,6 +13,11 @@ Usage:
   python -m eval.harness --model models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --out eval/results/q4.json
   python -m eval.harness --model ... --no-grammar
   python -m eval.harness --model ... --baseline eval/baselines/x.json --max-drop 0.05   # CI gate
+  python -m eval.harness --model ... --split test --format native --few-shot   # held-out test
+  python -m eval.harness --model ... --router prob --router-threshold 0.9
+  python -m eval.harness --model ... --lora train/out/adapter.gguf
+
+Tune on --split dev only; run --split test once per configuration you report.
 """
 from __future__ import annotations
 
@@ -38,6 +43,9 @@ from eval.loader import EvalItem, load
 from eval.scoring import call_correct, wilson
 
 GATED_METRICS = ("task_accuracy", "tool_selection_accuracy")
+# dev: the 120 items prompts and tools were iterated against. test: held out;
+# never change prompts or tools because of a test result.
+SPLITS = {"dev": "eval/dataset.jsonl", "test": "eval/test.jsonl"}
 
 
 def classify_failure(it: EvalItem, first_status: str, pred_tool: str | None,
@@ -125,7 +133,9 @@ def run_items(agent: Agent, registry: ToolRegistry, items: list[EvalItem],
                 "route": (out.get("routes") or [None])[0], "reply": (out["reply"] or "")[:200],
             })
         records.append({"id": it.id, "task_ok": bool(args_ok), "tool_ok": bool(tool_ok),
-                        "pred_tool": pred_tool, "latency_s": round(dt, 3)})
+                        "expected_tool": it.expected_tool, "pred_tool": pred_tool,
+                        "route": (out.get("routes") or [None])[0],
+                        "latency_s": round(dt, 3)})
         if progress:
             mark = "ok " if args_ok else f"FAIL {failure}"
             print(f"[{idx:3d}/{len(items)}] {it.id:4s} {dt:6.1f}s  {mark}", file=sys.stderr, flush=True)
@@ -163,7 +173,9 @@ def run_items(agent: Agent, registry: ToolRegistry, items: list[EvalItem],
 def evaluate(model_path: str, use_grammar: bool, limit: int | None = None,
              dataset: str = "eval/dataset.jsonl", n_threads: int | None = None,
              seed: int = 0, categories: list[str] | None = None,
-             full_turn: bool = False, use_router: bool = False) -> dict:
+             full_turn: bool = False, router: str = "off", router_threshold: float = 0.9,
+             call_format: str = "legacy", few_shot: bool = False,
+             lora_path: str | None = None) -> dict:
     from edge_agent.model.llm import LLM
 
     items = load(dataset)
@@ -172,18 +184,23 @@ def evaluate(model_path: str, use_grammar: bool, limit: int | None = None,
     if limit:
         items = items[:limit]
 
-    llm = LLM(model_path, n_threads=n_threads, seed=seed)
+    llm = LLM(model_path, n_threads=n_threads, seed=seed, lora_path=lora_path)
     with tempfile.TemporaryDirectory() as tmp:
         registry = build_registry(Path(tmp) / "workspace")
-        agent = Agent(llm, registry, use_grammar=use_grammar, use_router=use_router,
-                      temperature=0.0)
+        agent = Agent(llm, registry, use_grammar=use_grammar, router=router,
+                      router_threshold=router_threshold, call_format=call_format,
+                      few_shot=few_shot, temperature=0.0)
         res = run_items(agent, registry, items, full_turn=full_turn)
 
     return {
         "model": os.path.basename(model_path),
         "model_size_gb": round(os.path.getsize(model_path) / 1e9, 2),
         "grammar": use_grammar,
-        "router": agent.use_router,
+        "router": agent.router,
+        "router_threshold": router_threshold if agent.router == "prob" else None,
+        "call_format": call_format,
+        "few_shot": few_shot,
+        "lora": os.path.basename(lora_path) if lora_path else None,
         "full_turn": full_turn,
         "dataset": dataset,
         "dataset_sha256": hashlib.sha256(Path(dataset).read_bytes()).hexdigest()[:16],
@@ -216,7 +233,8 @@ def _fmt(ci: dict[str, float]) -> str:
 
 
 def print_report(res: dict) -> None:
-    print(f"\nmodel   : {res['model']}  grammar={res['grammar']}  router={res.get('router')}")
+    print(f"\nmodel   : {res['model']}  grammar={res['grammar']}  router={res.get('router')}"
+          f"  format={res.get('call_format')}  few_shot={res.get('few_shot')}  lora={res.get('lora')}")
     print(f"n       : {res['n']}  (tool={res['n_tool_items']}, no-tool={res['n_no_tool_items']})")
     for key in ("task_accuracy", "tool_selection_accuracy", "argument_accuracy",
                 "valid_json_rate", "schema_valid_rate", "no_tool_precision", "no_tool_recall"):
@@ -235,8 +253,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
     ap.add_argument("--no-grammar", action="store_true")
-    ap.add_argument("--router", action="store_true",
-                    help="enable the experimental tool/none routing step (grammar mode only)")
+    ap.add_argument("--router", choices=["off", "generate", "prob"], default="off",
+                    help="tool/none routing step (grammar mode only)")
+    ap.add_argument("--router-threshold", type=float, default=0.9,
+                    help="prob router: minimum probability to force the top tool")
+    ap.add_argument("--format", dest="call_format", choices=["legacy", "native"],
+                    default="legacy", help="tool-call JSON format and prompt layout")
+    ap.add_argument("--few-shot", action="store_true", help="worked examples in the prompt")
+    ap.add_argument("--lora", default=None, help="GGUF LoRA adapter to apply")
+    ap.add_argument("--split", choices=["dev", "test"], default=None,
+                    help="dev = eval/dataset.jsonl (tuned on), test = eval/test.jsonl (held out)")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--category", action="append", help="only these categories (repeatable)")
     ap.add_argument("--dataset", default="eval/dataset.jsonl")
@@ -250,10 +276,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-drop", type=float, default=0.05,
                     help="max allowed drop (fraction) in gated metrics vs baseline")
     a = ap.parse_args(argv)
+    if a.split:
+        a.dataset = SPLITS[a.split]
 
     res = evaluate(a.model, use_grammar=not a.no_grammar, limit=a.limit, dataset=a.dataset,
                    n_threads=a.threads, seed=a.seed, categories=a.category,
-                   full_turn=a.full_turn, use_router=a.router)
+                   full_turn=a.full_turn, router=a.router,
+                   router_threshold=a.router_threshold, call_format=a.call_format,
+                   few_shot=a.few_shot, lora_path=a.lora)
     print_report(res)
 
     if a.out:

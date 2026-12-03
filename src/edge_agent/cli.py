@@ -13,7 +13,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", default=settings.model_path)
     ap.add_argument("--threads", type=int, default=settings.n_threads)
     ap.add_argument("--no-grammar", action="store_true")
-    ap.add_argument("--router", action="store_true", help="experimental tool/none routing step")
+    ap.add_argument("--router", choices=["off", "generate", "prob"], default=settings.router)
+    ap.add_argument("--router-threshold", type=float, default=settings.router_threshold)
+    ap.add_argument("--format", dest="call_format", choices=["legacy", "native"],
+                    default=settings.call_format)
+    ap.add_argument("--few-shot", action="store_true", default=settings.few_shot)
+    ap.add_argument("--lora", default=settings.lora_path, help="GGUF LoRA adapter")
     a = ap.parse_args(argv)
 
     from edge_agent.agent.loop import Agent
@@ -21,10 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     from edge_agent.tools.builtin import build_registry
 
     print(f"loading {a.model} ...", file=sys.stderr)
-    llm = LLM(a.model, n_ctx=settings.n_ctx, n_threads=a.threads, seed=settings.seed)
+    llm = LLM(a.model, n_ctx=settings.n_ctx, n_threads=a.threads, seed=settings.seed,
+              lora_path=a.lora)
     agent = Agent(llm, build_registry(settings.workspace_dir),
                   use_grammar=not a.no_grammar,
-                  use_router=settings.use_router or a.router, max_steps=settings.max_steps,
+                  router=a.router, router_threshold=a.router_threshold,
+                  call_format=a.call_format, few_shot=a.few_shot, max_steps=settings.max_steps,
                   max_tool_retries=settings.max_tool_retries, max_tokens=settings.max_tokens)
     print("ready. Ctrl-D or /quit to exit, /reset to clear history.", file=sys.stderr)
 

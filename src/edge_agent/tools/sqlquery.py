@@ -80,14 +80,14 @@ class SQLDatabase:
         self._conn.set_authorizer(_authorizer)
         self._lock = threading.Lock()
 
-    def query(self, sql: str) -> dict:
+    def query(self, sql: str, params: list | None = None) -> dict:
         sql = sql.strip().rstrip(";").strip()
         if not sql:
             raise ValueError("empty query")
         if ";" in sql:
             raise ValueError("only a single statement is allowed")
         with self._lock:
-            cur = self._conn.execute(sql)
+            cur = self._conn.execute(sql, list(params or []))
             cols = [d[0] for d in cur.description or []]
             rows = cur.fetchmany(MAX_ROWS + 1)
         truncated = len(rows) > MAX_ROWS

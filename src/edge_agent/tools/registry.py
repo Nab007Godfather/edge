@@ -6,7 +6,7 @@ before the implementation runs, so a bad call is rejected with a structured
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Literal, Optional
+from typing import Any, Callable, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
@@ -15,6 +15,7 @@ from edge_agent.schemas import ToolResult, ToolSpec
 _PY_TYPES: dict[str, Any] = {
     "string": str,
     "sql": str,       # a string; the grammar also forbids ending on an operator
+    "list": list[Union[str, int, float]],   # flat JSON array of strings/numbers
     "integer": int,
     "number": float,
     "boolean": bool,

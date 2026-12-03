@@ -27,12 +27,15 @@ def default_threads() -> int:
 
 class LLM:
     def __init__(self, model_path: str, n_ctx: int = 4096,
-                 n_threads: int | None = None, seed: int = 0):
+                 n_threads: int | None = None, seed: int = 0,
+                 lora_path: str | None = None):
         from llama_cpp import Llama  # imported only when a model is actually loaded
 
         if not os.path.isfile(model_path):
             raise FileNotFoundError(
                 f"model not found: {model_path} (run scripts/download_models.sh)")
+        if lora_path and not os.path.isfile(lora_path):
+            raise FileNotFoundError(f"LoRA adapter not found: {lora_path} (see train/README.md)")
         self.n_threads = n_threads or default_threads()
         self.llm: Llama = Llama(
             model_path=model_path,
@@ -40,9 +43,12 @@ class LLM:
             n_threads=self.n_threads,
             n_threads_batch=self.n_threads,
             seed=seed,
+            lora_path=lora_path or None,   # GGUF LoRA adapter applied on top of the base
             verbose=False,
         )
         self.model_path = model_path
+        self.lora_path = lora_path
+        self._formatter = None
         self._grammars: dict[str, LlamaGrammar] = {}
 
     def _grammar(self, gbnf: str | None) -> LlamaGrammar | None:
@@ -77,3 +83,41 @@ class LLM:
 
     def tokenize(self, text: str, add_bos: bool = False) -> list[int]:
         return self.llm.tokenize(text.encode("utf-8"), add_bos=add_bos, special=False)
+
+    # --- next-token scoring (probability router) ------------------------------
+    def _format_prompt(self, messages: list[dict]) -> str:
+        """Render messages with the GGUF's own chat template, as chat completion does."""
+        if self._formatter is None:
+            from llama_cpp.llama_chat_format import Jinja2ChatFormatter
+            tok = lambda t: self.llm.detokenize([t], special=True).decode("utf-8", "ignore")
+            self._formatter = Jinja2ChatFormatter(
+                template=self.llm.metadata["tokenizer.chat_template"],
+                bos_token=tok(self.llm.token_bos()), eos_token=tok(self.llm.token_eos()))
+        return self._formatter(messages=messages).prompt
+
+    def option_logprobs(self, messages: list[dict], options: list[str]) -> dict[str, float]:
+        """Log-probability of each option's FIRST token as the assistant's next token.
+
+        One forward pass over the prompt (the KV cache prefix shared with the
+        previous call is reused), no sampling. Needs no logits_all: llama.cpp
+        keeps the last position's logits after decode.
+        """
+        import llama_cpp
+        import numpy as np
+
+        toks = self.llm.tokenize(self._format_prompt(messages).encode("utf-8"),
+                                 add_bos=False, special=True)
+        cached = self.llm.input_ids[: self.llm.n_tokens]
+        n = 0
+        for a, b in zip(cached, toks):
+            if a != b:
+                break
+            n += 1
+        self.llm.n_tokens = min(n, len(toks) - 1)   # always re-run >= 1 token for fresh logits
+        self.llm.eval(toks[self.llm.n_tokens:])
+        logits = np.ctypeslib.as_array(llama_cpp.llama_get_logits_ith(self.llm.ctx, -1),
+                                       shape=(self.llm.n_vocab(),)).astype(np.float64)
+        logp = logits - (logits.max() + np.log(np.exp(logits - logits.max()).sum()))
+        first = {o: self.llm.tokenize(o.encode("utf-8"), add_bos=False, special=False)[0]
+                 for o in options}
+        return {o: float(logp[t]) for o, t in first.items()}
