@@ -64,7 +64,12 @@ FEW_SHOT: list[tuple[str, tuple[str, dict] | str]] = [
     ("How many grams are 3 ounces?",
      ("convert_units", {"value": 3, "from_unit": "oz", "to_unit": "g"})),
     ("Who painted the Mona Lisa?", "Leonardo da Vinci."),
+    ("Give me three synonyms for happy.", "Cheerful, joyful and content."),
     ("Convert it to kilometers.", "Which distance would you like me to convert?"),
+    ("Divide it by four.", "Which number would you like me to divide by four?"),
+    ("Call a taxi to the airport.",
+     "I can't book rides. I can search company docs, query the database, do "
+     "calculations, read and write files, check the weather and convert units."),
 ]
 
 CALL_FORMATS = ("legacy", "native")

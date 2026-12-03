@@ -28,12 +28,12 @@ os.chdir("/kaggle/working/edge")
 
 **2. Data** (about 1,600 examples, a few seconds)
 ```python
-!python -m train.make_sft_data --format native --out train/out/sft.jsonl
+!python -m train.make_sft_data --format legacy --out train/out/sft.jsonl
 ```
 
 **3. Train** (about 1–2 h on a T4 for 2 epochs; try `--limit 64 --epochs 0.1` first)
 ```python
-!python -m train.finetune_lora --data train/out/sft.jsonl --format native --out train/out/adapter
+!python -m train.finetune_lora --data train/out/sft.jsonl --format legacy --out train/out/adapter
 ```
 
 **4. Convert the adapter to GGUF**
@@ -52,7 +52,7 @@ Download `train/out/adapter.gguf` (about 50 MB) from the Output panel, or keep t
 from huggingface_hub import hf_hub_download
 hf_hub_download("bartowski/Llama-3.2-3B-Instruct-GGUF", "Llama-3.2-3B-Instruct-Q4_K_M.gguf", local_dir="models")
 !python scripts/smoke_structured.py --model models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --lora train/out/adapter.gguf
-!python -m eval.harness --model models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --lora train/out/adapter.gguf --format native --split test --out /kaggle/working/eval_test_lora.json
+!python -m eval.harness --model models/Llama-3.2-3B-Instruct-Q4_K_M.gguf --lora train/out/adapter.gguf --format legacy --split test --out /kaggle/working/eval_test_lora.json
 ```
 Always evaluate with the same `--format` (and `--few-shot`, if you trained with it)
 that the adapter was trained with. `train/out/adapter/edge_agent_train.json` records them.

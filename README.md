@@ -4,9 +4,10 @@ On-device LLM agent: grammar-constrained tool calling with Llama 3.2 3B via llam
 ## TL;DR
 A tool-calling agent that runs entirely on CPU. Every tool call it emits is
 grammar-checked JSON with schema-valid arguments, and it never invents a tool.
-On a 120-prompt eval with Llama 3.2 3B Q4_K_M it picks the right action and
-arguments **60.8% of the time (95% CI 51.9–69.1%)**, with **100% valid JSON**
-and **0 hallucinated tools**. The error analysis below says where the other 39% goes.
+On a **held-out** 120-prompt test set with Llama 3.2 3B Q4_K_M it picks the
+right action and arguments **83.3% of the time (95% CI 75.7–88.9%)**, up from
+65.8% without worked examples, with **100% valid JSON** and **0 hallucinated
+tools**. The error analysis below says where the rest goes.
 
 ## Architecture
 ```
@@ -34,29 +35,30 @@ user ─► Agent loop ─► llama.cpp (Llama 3.2 3B, GGUF) ─► one model st
   speed benchmark.
 
 ## Results
-Llama 3.2 3B Instruct **Q4_K_M**, grammar on. 120 prompts in 6 categories.
+Llama 3.2 3B Instruct **Q4_K_M**, grammar on, legacy call format, `--few-shot`
+(the 8-example set). **Held-out test split**, 120 prompts in 6 categories.
 Measured on a Kaggle CPU (Intel Xeon @ 2.20 GHz, 2 physical cores, 31 GB RAM),
 **not** an edge device.
 
 | Metric | Value |
 |---|---|
-| Task accuracy (right tool + right args, or correctly no tool) | **60.8%** (95% CI 51.9–69.1, 73/120) |
-| Tool-selection accuracy | 65.8% (57.0–73.7) |
-| Argument accuracy (tool items) | 54.4% (44.2–64.3, 49/90) |
-| Valid-JSON rate of emitted calls | **100%** (72/72) |
-| Schema-valid calls | 98.6% (71/72) |
+| Task accuracy (right tool + right args, or correctly no tool) | **83.3%** (95% CI 75.7–88.9, 100/120) |
+| Tool-selection accuracy | 87.5% (80.4–92.3) |
+| Argument accuracy (tool items) | 86.7% (78.1–92.2, 78/90) |
+| Valid-JSON rate of emitted calls | **100%** (95/95) |
+| Schema-valid calls | 98.9% (94/95) |
 | Hallucinated tool calls | **0** |
-| Correctly answers without a tool (no-tool recall) | 80.0% (24/30) |
-| Eval latency per item | p50 5.5 s, p95 11.7 s |
+| Correctly answers without a tool (no-tool recall) | 73.3% (22/30) |
+| Eval latency per item | p50 5.4 s, p95 9.5 s |
 
-| Category | n | Task accuracy |
+| Category | n | Task accuracy (no examples → with examples) |
 |---|---|---|
-| unsupported request (should decline) | 5 | 100% |
-| no tool needed (chat / general knowledge) | 20 | 90% |
-| multi-step | 10 | 70% |
-| simple | 60 | 60% |
-| paraphrase | 20 | 30% |
-| missing required argument (should ask) | 5 | 20% |
+| multi-step | 10 | 80% → 90% |
+| simple | 60 | 65% → 90% |
+| no tool needed (chat / general knowledge) | 20 | 95% → 85% |
+| unsupported request (should decline) | 5 | 80% → 80% |
+| paraphrase | 20 | 35% → 75% |
+| missing required argument (should ask) | 5 | 40% → 20% |
 
 **Speed** (`benchmarks/speed.py`, same Kaggle CPU, 2 threads, Q4_K_M):
 
@@ -79,9 +81,12 @@ baseline (`--no-grammar`), and speed on a real edge device.
 | SQL values in double quotes end the JSON string | `WHERE city = "` and then the call closes, **with or without a grammar** | `sql` string type that can't end on an operator | SQL argument errors 13 → 6 |
 | A one-word routing step (tool name or "none") before each reply | Fixed knowledge-base misses, but the model called a tool on chat (no-tool 90% → 35%) | Kept as opt-in (`--router`) | Task accuracy 50.0% → 44.2% at the time, so it's off by default |
 
-Remaining failures (v5): **missed tool calls 24** (weather 8, search_docs 8,
-file_io 5, calculator 3), wrong tool 11 (unit conversions sent to
-`calculator`), unnecessary tool calls 6, wrong arguments 6.
+| Worked examples in the system prompt (`--few-shot`) | Missed tool calls were the top failure (23 on test) | 8 short examples, one per tool plus a direct answer and a clarifying question | Test task accuracy 65.8% → 83.3%; missed calls 23 → 3 |
+| Examples are copied into **missing** arguments | "Convert this to miles." → `3 oz` and "Read the file." → `ideas.txt`, the exact values from the examples | Rebalanced set: 6 calls, 5 non-calls (adds a decline and a second clarifying example) | TODO: dev, then one test run |
+
+Remaining failures (test, `--few-shot`): **unnecessary tool calls 8** (4 of 5
+missing-argument prompts), wrong arguments 5 (SQL value casing and plurals such
+as `'Shipped'` and `'Sensor Kits'`, or a missing `WHERE`), wrong tool 4, missed calls 3.
 
 ## Run
 ```bash
@@ -109,16 +114,24 @@ Flags: `--no-grammar` (baseline), `--format legacy|native`, `--few-shot`,
 
 ## Experiments (structural changes)
 Each change is behind a flag, so it can be measured against the baseline on
-the same split. Run on `--split test` and fill in the table.
+the same split. Configurations were compared on dev; only the ones worth
+reporting were run on test, once each.
 
-| Config | Flags | Test task acc. |
-|---|---|---|
-| Baseline | (none) | TODO |
-| Native Llama format | `--format native` | TODO |
-| + worked examples | `--format native --few-shot` | TODO |
-| + probability router | `--format native --router prob --router-threshold 0.9` | TODO |
-| LoRA fine-tune | `--format native --lora train/out/adapter.gguf` (see `train/README.md`) | TODO |
-| 8B reference | `--model models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` (`EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh`) | TODO |
+| Config | Flags | Dev task acc. | Test task acc. | No-tool recall (dev) | p50 (dev) |
+|---|---|---|---|---|---|
+| Baseline | (none) | 70.8% | 65.8% (57.0–73.7) | 86.7% | 6.5 s |
+| **Worked examples** | `--few-shot` | **83.3%** | **83.3% (75.7–88.9)** | 66.7% | 5.3 s |
+| Native Llama format + examples | `--format native --few-shot` | 78.3% | not run | 56.7% | 5.7 s |
+| Examples + probability router | `--few-shot --router prob --router-threshold 0.9` | 80.8% | not run | 56.7% | 10.3 s |
+| Rebalanced examples (11) | `--few-shot` | TODO | TODO | TODO | TODO |
+| LoRA fine-tune | `--lora train/out/adapter.gguf` (see `train/README.md`) | TODO | TODO | TODO | TODO |
+| 8B reference | `--model models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` (`EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh`) | TODO | TODO | TODO | TODO |
+
+- **Dev and test agree** for worked examples (83.3% on both), so the gain is not
+  an artifact of tuning on dev.
+- **Native format and the router lost on dev.** Both made the model call tools
+  more often when it shouldn't (no-tool recall 56.7%); the router also doubled
+  latency (an extra scoring pass over the prompt each turn).
 
 - **Native format:** calls are written as `{"name", "parameters"}`, the tool
   definitions go in the first user turn as JSON schemas, and tool results use
