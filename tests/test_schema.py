@@ -73,6 +73,15 @@ def test_prose_only_grammar_rejects_json():
     (r'''{"tool":"sql_query","arguments":{"query":"SELECT 1 WHERE city = \'Berlin\'"}}''', True),
     ('{"tool":"sql_query","arguments":{"query":"SELECT 1 WHERE city = \'Berlin\'"}}', True),
     (r'''{"tool":"sql_query","arguments":{"query":"bad \q escape"}}''', False),
+    # sql strings may not stop on an operator or whitespace (seen: 'WHERE city = ')
+    ('{"tool":"sql_query","arguments":{"query":"SELECT COUNT(*) FROM employees WHERE department = "}}', False),
+    ('{"tool":"sql_query","arguments":{"query":"SELECT 1 FROM t WHERE d >="}}', False),
+    ('{"tool":"sql_query","arguments":{"query":"SELECT 1 FROM t WHERE d = (x"}}', True),
+    ('{"tool":"sql_query","arguments":{"query":"SELECT * FROM t WHERE d = ("}}', False),
+    ('{"tool":"sql_query","arguments":{"query":"SELECT COUNT(*) FROM employees"}}', True),
+    (r'''{"tool":"sql_query","arguments":{"query":"SELECT 1 FROM t WHERE c = \"Berlin\""}}''', True),
+    # plain string args are unaffected
+    ('{"tool":"search_docs","arguments":{"query":"pto = "}}', True),
 ])
 def test_grammar_language(registry, text, ok):
     assert grammar_accepts(compile_grammar(registry.specs()), text) is ok

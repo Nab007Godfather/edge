@@ -36,7 +36,13 @@ char    ::= [^"\\\x00-\x1f] | "\\" ( ["\\/bfnrt'] | "u" [0-9a-fA-F]{4} )
 integer ::= "-"? ( "0" | [1-9] [0-9]{0,15} )
 number  ::= integer ( "." [0-9]{1,15} )? ( [eE] [+-]? [0-9]{1,3} )?
 boolean ::= "true" | "false"
+sql     ::= "\"" char* sql-end "\""
+sql-end ::= [^"\\\x00-\x1f =<>!,(] | "\\" ( ["\\/bfnrt'] | "u" [0-9a-fA-F]{4} )
 '''
+# "sql" is a JSON string that may not end in whitespace or an operator. Llama
+# 3.2 3B wrote `WHERE city = "` and closed the string there (with or without a
+# grammar, ignoring a prompt asking for single quotes); a complete SELECT never
+# ends that way, so the closing quote is simply not allowed at that point.
 
 PROSE_RULE = 'prose ::= [^{]+'
 PROSE_ONLY_GRAMMAR = "root ::= prose\n" + PROSE_RULE + "\n"
@@ -56,7 +62,7 @@ def _value_rule(spec: ToolSpec, pname: str) -> str:
     if enum:
         return "( " + " | ".join(_lit(json.dumps(v)) for v in enum) + " )"
     t = spec.params[pname]
-    if t in ("string", "integer", "number", "boolean"):
+    if t in ("string", "integer", "number", "boolean", "sql"):
         return t
     raise ValueError(f"{spec.name}.{pname}: unsupported type {t!r}")
 

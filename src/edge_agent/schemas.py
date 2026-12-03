@@ -29,7 +29,7 @@ class ToolSpec(BaseModel):
     """Static description of a tool for the prompt, grammar, and validator."""
     name: str
     description: str
-    params: dict[str, ParamType]  # name -> "string"|"integer"|"number"|"boolean"|"enum:a|b"
+    params: dict[str, ParamType]  # name -> "string"|"sql"|"integer"|"number"|"boolean"|"enum:a|b"
     required: list[str] = Field(default_factory=list)
 
     def enum_values(self, pname: str) -> list[str] | None:

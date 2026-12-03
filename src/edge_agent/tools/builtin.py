@@ -101,7 +101,7 @@ SPECS = [
         description=f"Run one read-only SQLite SELECT. Tables: {SCHEMA_SUMMARY}. "
                     "Quote text values with single quotes, e.g. "
                     "SELECT name FROM employees WHERE city = 'Lisbon'.",
-        params={"query": "string"}, required=["query"]),
+        params={"query": "sql"}, required=["query"]),
     ToolSpec(
         name="calculator",
         description="Evaluate an arithmetic expression, e.g. '(3+4)*2', '2**10', 'sqrt(16)'.",

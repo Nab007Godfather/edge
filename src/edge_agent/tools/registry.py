@@ -14,6 +14,7 @@ from edge_agent.schemas import ToolResult, ToolSpec
 
 _PY_TYPES: dict[str, Any] = {
     "string": str,
+    "sql": str,       # a string; the grammar also forbids ending on an operator
     "integer": int,
     "number": float,
     "boolean": bool,

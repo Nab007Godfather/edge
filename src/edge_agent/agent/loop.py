@@ -76,7 +76,7 @@ def tools_block(reg: ToolRegistry) -> str:
     for s in reg.specs():
         params = []
         for k, t in s.params.items():
-            t = t.replace("enum:", "one of ")
+            t = "string" if t == "sql" else t.replace("enum:", "one of ")
             params.append(f"{k}: {t}" if k in s.required else f"{k} (optional): {t}")
         lines.append(f"- {s.name}({', '.join(params)}): {s.description}")
     return "\n".join(lines)
