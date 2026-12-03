@@ -39,7 +39,7 @@ knowledge that is not about the company, answer directly in prose. If a
 required argument is missing or unclear, ask the user for it in prose instead
 of guessing.
 
-Available tools (arguments marked ? are optional):
+Available tools (leave out optional arguments the user did not mention):
 __TOOLS__
 """
 
@@ -77,13 +77,13 @@ def tools_block(reg: ToolRegistry) -> str:
         params = []
         for k, t in s.params.items():
             t = t.replace("enum:", "one of ")
-            params.append(f"{k}: {t}" if k in s.required else f"{k}?: {t}")
+            params.append(f"{k}: {t}" if k in s.required else f"{k} (optional): {t}")
         lines.append(f"- {s.name}({', '.join(params)}): {s.description}")
     return "\n".join(lines)
 
 
 def _unescape_single_quotes(s: str) -> str:
-    r"""Turn \' (invalid JSON, but what Llama emits for SQL literals) into '.
+    r"""Turn \' (invalid JSON, a common way to write SQL literals) into '.
 
     Only a backslash that is itself unescaped counts: in \\' the backslash is
     a literal and the quote is left as is.

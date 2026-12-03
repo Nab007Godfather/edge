@@ -98,7 +98,9 @@ SPECS = [
         params={"query": "string", "top_k": "integer"}, required=["query"]),
     ToolSpec(
         name="sql_query",
-        description=f"Run one read-only SQLite SELECT. Tables: {SCHEMA_SUMMARY}.",
+        description=f"Run one read-only SQLite SELECT. Tables: {SCHEMA_SUMMARY}. "
+                    "Quote text values with single quotes, e.g. "
+                    "SELECT name FROM employees WHERE city = 'Lisbon'.",
         params={"query": "string"}, required=["query"]),
     ToolSpec(
         name="calculator",
@@ -111,7 +113,7 @@ SPECS = [
         required=["action"]),
     ToolSpec(
         name="get_weather",
-        description="Current weather for a city (offline data).",
+        description="Get the current weather for a city.",
         params={"city": "string", "units": "enum:metric|imperial"}, required=["city"]),
     ToolSpec(
         name="convert_units",

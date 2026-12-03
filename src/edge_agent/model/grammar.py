@@ -13,9 +13,11 @@ The grammar allows exactly two kinds of output:
   brace-less imitation of the call that never executes. The lead-in still
   cannot contain "{", so the first "{" always starts the (fully typed) call.
 
-Strings also accept \' (invalid JSON, but Llama writes SQL literals that way:
-forbidding it made the model close the string mid-query, "WHERE city = ").
-parse_tool_call turns \' back into '.
+Strings also accept \' (invalid JSON, but a common way for models to write
+single-quoted SQL literals inside a JSON string); parse_tool_call turns it
+back into '. Note: the "WHERE city = " truncations seen in eval were not caused
+by this - the model wrote a double-quoted value that ended the JSON string,
+even without a grammar; the sql_query description now asks for single quotes.
 
 Hallucinated tools, unknown argument names, wrong JSON types, missing required
 arguments and malformed JSON are therefore all impossible under the grammar.
