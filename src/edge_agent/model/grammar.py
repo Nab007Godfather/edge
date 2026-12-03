@@ -36,13 +36,19 @@ char    ::= [^"\\\x00-\x1f] | "\\" ( ["\\/bfnrt'] | "u" [0-9a-fA-F]{4} )
 integer ::= "-"? ( "0" | [1-9] [0-9]{0,15} )
 number  ::= integer ( "." [0-9]{1,15} )? ( [eE] [+-]? [0-9]{1,3} )?
 boolean ::= "true" | "false"
-sql     ::= "\"" char* sql-end "\""
-sql-end ::= [^"\\\x00-\x1f =<>!,(] | "\\" ( ["\\/bfnrt'] | "u" [0-9a-fA-F]{4} )
+sql     ::= "\"" sql-char* sql-end "\""
+sql-char ::= [^"\\\x00-\x1f] | sql-esc
+sql-end ::= [^"\\\x00-\x1f =<>!,(] | sql-esc
+sql-esc ::= "\\" ( ["/bfnrt'] | "u" [0-9a-fA-F]{4} )
 '''
-# "sql" is a JSON string that may not end in whitespace or an operator. Llama
-# 3.2 3B wrote `WHERE city = "` and closed the string there (with or without a
-# grammar, ignoring a prompt asking for single quotes); a complete SELECT never
-# ends that way, so the closing quote is simply not allowed at that point.
+# "sql" is a JSON string with two extra rules, both from Llama 3.2 3B output:
+# * it may not end in whitespace or an operator. The model wrote
+#   `WHERE city = "` and closed the string there (with or without a grammar,
+#   ignoring a prompt asking for single quotes); a complete SELECT never ends
+#   that way, so the closing quote is not allowed at that point.
+# * no \\ escape (a literal backslash). Given the first rule, the model wrote
+#   `\\'Berlin\\` - a doubled \' - which reached SQLite as `\'Berlin\`. A
+#   SELECT has no use for backslashes; \' and \" stay allowed.
 
 PROSE_RULE = 'prose ::= [^{]+'
 PROSE_ONLY_GRAMMAR = "root ::= prose\n" + PROSE_RULE + "\n"

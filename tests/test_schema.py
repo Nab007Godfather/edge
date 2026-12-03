@@ -80,6 +80,9 @@ def test_prose_only_grammar_rejects_json():
     ('{"tool":"sql_query","arguments":{"query":"SELECT * FROM t WHERE d = ("}}', False),
     ('{"tool":"sql_query","arguments":{"query":"SELECT COUNT(*) FROM employees"}}', True),
     (r'''{"tool":"sql_query","arguments":{"query":"SELECT 1 FROM t WHERE c = \"Berlin\""}}''', True),
+    (r'''{"tool":"sql_query","arguments":{"query":"SELECT 1 FROM t WHERE c = \'Berlin\'"}}''', True),
+    # doubled escape seen from the model: reaches SQLite as \'Berlin\
+    (r'''{"tool":"sql_query","arguments":{"query":"SELECT 1 FROM t WHERE c = \\'Berlin\\"}}''', False),
     # plain string args are unaffected
     ('{"tool":"search_docs","arguments":{"query":"pto = "}}', True),
 ])
