@@ -82,7 +82,7 @@ baseline (`--no-grammar`), and speed on a real edge device.
 | A one-word routing step (tool name or "none") before each reply | Fixed knowledge-base misses, but the model called a tool on chat (no-tool 90% → 35%) | Kept as opt-in (`--router`) | Task accuracy 50.0% → 44.2% at the time, so it's off by default |
 
 | Worked examples in the system prompt (`--few-shot`) | Missed tool calls were the top failure (23 on test) | 8 short examples, one per tool plus a direct answer and a clarifying question | Test task accuracy 65.8% → 83.3%; missed calls 23 → 3 |
-| Examples are copied into **missing** arguments | "Convert this to miles." → `3 oz` and "Read the file." → `ideas.txt`, the exact values from the examples | Rebalanced set: 6 calls, 5 non-calls (adds a decline and a second clarifying example) | TODO: dev, then one test run |
+| Examples are copied into **missing** arguments | "Convert this to miles." → `3 oz` and "Read the file." → `ideas.txt`, the exact values from the examples | Tried a rebalanced set: 6 calls, 5 non-calls (adds a decline and a second clarifying example) | Dev 83.3% → 82.5%: asking for missing info 20% → 40% and declines 60% → 80%, but argument errors 5 → 8. No net gain, so it was reverted |
 
 Remaining failures (test, `--few-shot`): **unnecessary tool calls 8** (4 of 5
 missing-argument prompts), wrong arguments 5 (SQL value casing and plurals such
@@ -123,7 +123,7 @@ reporting were run on test, once each.
 | **Worked examples** | `--few-shot` | **83.3%** | **83.3% (75.7–88.9)** | 66.7% | 5.3 s |
 | Native Llama format + examples | `--format native --few-shot` | 78.3% | not run | 56.7% | 5.7 s |
 | Examples + probability router | `--few-shot --router prob --router-threshold 0.9` | 80.8% | not run | 56.7% | 10.3 s |
-| Rebalanced examples (11) | `--few-shot` | TODO | TODO | TODO | TODO |
+| Rebalanced examples (11, reverted) | `--few-shot` | 82.5% | not run | 73.3% | 5.8 s |
 | LoRA fine-tune | `--lora train/out/adapter.gguf` (see `train/README.md`) | TODO | TODO | TODO | TODO |
 | 8B reference | `--model models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` (`EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh`) | TODO | TODO | TODO | TODO |
 
