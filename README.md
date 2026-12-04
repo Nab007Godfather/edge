@@ -5,9 +5,10 @@ On-device LLM agent: grammar-constrained tool calling with Llama 3.2 3B via llam
 A tool-calling agent that runs entirely on CPU. Every tool call it emits is
 grammar-checked JSON with schema-valid arguments, and it never invents a tool.
 On a **held-out** 120-prompt test set with Llama 3.2 3B Q4_K_M it picks the
-right action and arguments **83.3% of the time (95% CI 75.7–88.9%)**, up from
-65.8% without worked examples, with **100% valid JSON** and **0 hallucinated
-tools**. The error analysis below says where the rest goes.
+right action and arguments **94.2% of the time (95% CI 88.4–97.1%)** with a
+LoRA adapter (83.3% with prompt examples alone, 65.8% baseline), with **100%
+valid JSON** and **0 hallucinated tools**. The error analysis below says where
+the rest goes.
 
 ## Architecture
 ```
@@ -124,11 +125,20 @@ reporting were run on test, once each.
 | Native Llama format + examples | `--format native --few-shot` | 78.3% | not run | 56.7% | 5.7 s |
 | Examples + probability router | `--few-shot --router prob --router-threshold 0.9` | 80.8% | not run | 56.7% | 10.3 s |
 | Rebalanced examples (11, reverted) | `--few-shot` | 82.5% | not run | 73.3% | 5.8 s |
-| LoRA fine-tune | `--lora train/out/adapter.gguf` (see `train/README.md`) | TODO | TODO | TODO | TODO |
+| **LoRA fine-tune** | `--lora train/out/adapter.gguf` (see `train/README.md`) | TODO | **94.2% (88.4–97.1)** | 96.7% (test) | 5.7 s (test) |
 | 8B reference | `--model models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` (`EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh`) | TODO | TODO | TODO | TODO |
 
 - **Dev and test agree** for worked examples (83.3% on both), so the gain is not
   an artifact of tuning on dev.
+- **LoRA** (legacy format, no prompt examples) fixed the trade-off that prompt
+  changes could only shift: on test, missed calls 3 → 0, asking for missing
+  arguments 20% → 100%, declining unsupported requests 80% → 100%, no-tool
+  recall 73.3% → 96.7%. Remaining errors: 5 wrong arguments, 1 wrong tool,
+  1 unnecessary call.
+- **Scope of the LoRA result:** the training data uses the same tools, database
+  and documents as the eval (no shared or near-duplicate prompts; see
+  `tests/test_dataset.py`), so it measures a domain-specific adapter. Accuracy on
+  new tools or a different schema is not measured.
 - **Native format and the router lost on dev.** Both made the model call tools
   more often when it shouldn't (no-tool recall 56.7%); the router also doubled
   latency (an extra scoring pass over the prompt each turn).
