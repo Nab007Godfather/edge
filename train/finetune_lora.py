@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import tempfile
 from pathlib import Path
 
@@ -128,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     model.print_trainable_parameters()
 
     out = Path(a.out)
+    # warmup_ratio was removed in transformers 5; warmup_steps works everywhere
+    total_steps = math.ceil(len(data) / (a.batch * a.grad_accum) * a.epochs)
     trainer = Trainer(
         model=model,
         train_dataset=Dataset.from_list(data),
@@ -135,7 +138,8 @@ def main(argv: list[str] | None = None) -> int:
         args=TrainingArguments(
             output_dir=str(out / "checkpoints"), per_device_train_batch_size=a.batch,
             gradient_accumulation_steps=a.grad_accum, num_train_epochs=a.epochs,
-            learning_rate=a.lr, lr_scheduler_type="cosine", warmup_ratio=0.03,
+            learning_rate=a.lr, lr_scheduler_type="cosine",
+            warmup_steps=max(1, round(0.03 * total_steps)),
             logging_steps=10, save_strategy="no", fp16=True, report_to="none",
             remove_unused_columns=False),
     )
