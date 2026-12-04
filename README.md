@@ -125,11 +125,11 @@ reporting were run on test, once each.
 | Native Llama format + examples | `--format native --few-shot` | 78.3% | not run | 56.7% | 5.7 s |
 | Examples + probability router | `--few-shot --router prob --router-threshold 0.9` | 80.8% | not run | 56.7% | 10.3 s |
 | Rebalanced examples (11, reverted) | `--few-shot` | 82.5% | not run | 73.3% | 5.8 s |
-| **LoRA fine-tune** | `--lora train/out/adapter.gguf` (see `train/README.md`) | TODO | **94.2% (88.4–97.1)** | 96.7% (test) | 5.7 s (test) |
+| **LoRA fine-tune** | `--lora train/out/adapter.gguf` (see `train/README.md`) | **95.0%** | **94.2% (88.4–97.1)** | 96.7% | 5.1 s |
 | 8B reference | `--model models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf` (`EDGE_DOWNLOAD_8B=1 bash scripts/download_models.sh`) | TODO | TODO | TODO | TODO |
 
-- **Dev and test agree** for worked examples (83.3% on both), so the gain is not
-  an artifact of tuning on dev.
+- **Dev and test agree** for worked examples (83.3% on both) and for LoRA
+  (95.0% / 94.2%), so neither gain is an artifact of tuning on dev.
 - **LoRA** (legacy format, no prompt examples) fixed the trade-off that prompt
   changes could only shift: on test, missed calls 3 → 0, asking for missing
   arguments 20% → 100%, declining unsupported requests 80% → 100%, no-tool
