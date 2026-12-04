@@ -24,6 +24,7 @@ subprocess.run(["git", "clone", "-q", "-b", "structured-improvements",
                 f"https://{t}@github.com/Nab007Godfather/edge.git"], check=True)
 os.chdir("/kaggle/working/edge")
 !pip install -q -e . peft datasets
+!pip uninstall -y -q torchao   # Kaggle ships torchao 0.10, which recent peft rejects; it is not needed
 ```
 
 **2. Data** (about 1,600 examples, a few seconds)
