@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import tempfile
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def distill(model, tok, rows: list[dict], batch: int = 8, max_new: int = 120) ->
     import torch
 
     todo = [r for r in rows if r["target"] is None]
+    distilled = {id(r) for r in todo}
     print(f"self-distilling {len(todo)} answers from the base model ...", flush=True)
     tok.padding_side = "left"
     model.eval()
@@ -56,7 +58,10 @@ def distill(model, tok, rows: list[dict], batch: int = 8, max_new: int = 120) ->
         for r, seq in zip(chunk, out):
             r["target"] = tok.decode(seq[enc["input_ids"].shape[1]:], skip_special_tokens=True).strip()
     tok.padding_side = "right"
-    kept = [r for r in rows if r["target"] and "{" not in r["target"]]
+    # Only distilled answers are filtered: prose may never contain "{" (the grammar
+    # forbids it), but tool-call targets are JSON and must be kept.
+    kept = [r for r in rows
+            if r["target"] and not (id(r) in distilled and "{" in r["target"])]
     print(f"kept {len(kept)}/{len(rows)} rows after distillation", flush=True)
     return kept
 
@@ -87,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data", default="train/out/sft.jsonl")
     ap.add_argument("--base", default="unsloth/Llama-3.2-3B-Instruct",
                     help="HF model id (ungated copy of meta-llama/Llama-3.2-3B-Instruct)")
-    ap.add_argument("--format", dest="call_format", choices=["legacy", "native"], default="native")
+    ap.add_argument("--format", dest="call_format", choices=["legacy", "native"], default="legacy")
     ap.add_argument("--few-shot", action="store_true",
                     help="train with the few-shot prompt (then evaluate with --few-shot too)")
     ap.add_argument("--out", default="train/out/adapter")
@@ -100,6 +105,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=None, help="use only the first N rows (smoke test)")
     a = ap.parse_args(argv)
 
+    # One GPU only: on a 2-GPU machine (Kaggle T4 x2) Trainer wraps the model in
+    # DataParallel, which replicates it and reduces gradients onto GPU 0 -> OOM.
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0")
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     from datasets import Dataset
     from peft import LoraConfig, get_peft_model

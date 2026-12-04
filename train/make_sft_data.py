@@ -1,6 +1,6 @@
 """Generate supervised fine-tuning data for the agent's tool-calling decisions.
 
-    python -m train.make_sft_data --format native --out train/out/sft.jsonl
+    python -m train.make_sft_data --format legacy --out train/out/sft.jsonl
 
 Each line is {"kind", "history", "target"}:
 * history: chat messages after the system prompt (user turns, and for
