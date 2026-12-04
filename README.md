@@ -135,6 +135,12 @@ reporting were run on test, once each.
   arguments 20% → 100%, declining unsupported requests 80% → 100%, no-tool
   recall 73.3% → 96.7%. Remaining errors: 5 wrong arguments, 1 wrong tool,
   1 unnecessary call.
+- **LoRA training:** `unsloth/Llama-3.2-3B-Instruct` (fp16), rank 16 on all
+  attention and MLP projections, 2 epochs, lr 2e-4, 1,594 generated examples
+  (tool calls, direct answers, clarifying questions, declines; general answers
+  self-distilled from the base model), one Kaggle T4. The adapter is about 50 MB
+  and is applied at load time to the same Q4_K_M GGUF, with no merge or
+  re-quantization.
 - **Scope of the LoRA result:** the training data uses the same tools, database
   and documents as the eval (no shared or near-duplicate prompts; see
   `tests/test_dataset.py`), so it measures a domain-specific adapter. Accuracy on
