@@ -81,7 +81,6 @@ baseline (`--no-grammar`), and speed on a real edge device.
 | The model **repeats phrases the prompt says to avoid** | After the prompt listed unwanted replies, 9/10 weather answers said "which team are you in… check the knowledge base" | Positive-only instructions | Task accuracy 47.5% → 60.8% |
 | SQL values in double quotes end the JSON string | `WHERE city = "` and then the call closes, **with or without a grammar** | `sql` string type that can't end on an operator | SQL argument errors 13 → 6 |
 | A one-word routing step (tool name or "none") before each reply | Fixed knowledge-base misses, but the model called a tool on chat (no-tool 90% → 35%) | Kept as opt-in (`--router`) | Task accuracy 50.0% → 44.2% at the time, so it's off by default |
-
 | Worked examples in the system prompt (`--few-shot`) | Missed tool calls were the top failure (23 on test) | 8 short examples, one per tool plus a direct answer and a clarifying question | Test task accuracy 65.8% → 83.3%; missed calls 23 → 3 |
 | Examples are copied into **missing** arguments | "Convert this to miles." → `3 oz` and "Read the file." → `ideas.txt`, the exact values from the examples | Tried a rebalanced set: 6 calls, 5 non-calls (adds a decline and a second clarifying example) | Dev 83.3% → 82.5%: asking for missing info 20% → 40% and declines 60% → 80%, but argument errors 5 → 8. No net gain, so it was reverted |
 
