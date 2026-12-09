@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:   # manual run; also enables the integration job
 
 jobs:
   unit:
@@ -14,36 +15,38 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Debug — repo layout
-        run: |
-          pwd && ls -la
-          test -f pyproject.toml || (echo "::error::pyproject.toml missing" && exit 1)
-
       - name: Install (no llama-cpp-python; tests use FakeLLM)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest pytest-asyncio psutil pydantic pydantic-settings
+          python -m pip install pytest pytest-asyncio psutil pydantic pydantic-settings fastapi httpx
           python -m pip install -e . --no-deps
 
-      - name: Unit tests
+      - name: Unit tests (incl. dataset leakage checks)
         run: pytest -q
 
       - name: Dataset + grammar sanity
         run: |
           python - <<'PY'
+          from eval.harness import SPLITS
           from eval.loader import load
           from edge_agent.model.grammar import compile_grammar
           from edge_agent.tools.builtin import build_registry
-          items = load()
-          assert len(items) >= 20, f"only {len(items)} items"
-          g = compile_grammar(build_registry().specs())
-          for n in ("get_time", "calculator", "set_timer", "search_notes"):
-              assert n in g
-          print("OK", len(items), "items")
+          specs = build_registry().specs()
+          names = {s.name for s in specs}
+          g = compile_grammar(specs)
+          missing = [n for n in names if n not in g]
+          assert not missing, f"tools missing from grammar: {missing}"
+          for split, path in SPLITS.items():
+              items = load(path)
+              assert len(items) >= 20, f"{split}: only {len(items)} items"
+              unknown = {i.expected_tool for i in items if i.expected_tool} - names
+              assert not unknown, f"{split}: unknown expected tools {unknown}"
+              print("OK", split, len(items), "items")
+          print("OK grammar covers", sorted(names))
           PY
 
   integration:
-    # Only runs on manual trigger — needs a real model.
+    # Manual only (Actions tab -> ci -> Run workflow): downloads a 2 GB model.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -53,11 +56,10 @@ jobs:
       - name: Install with llama-cpp-python (prebuilt wheel)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
-          python -m pip install -e ".[server,dev]"
-      - name: Load model + one chat
+          python -m pip install --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
+          python -m pip install -e ".[server,dev]" huggingface_hub
+      - name: Load model + 5 eval items
         run: |
-          # Download just the Q4 model (smallest)
           python - <<'PY'
           from huggingface_hub import hf_hub_download
           hf_hub_download("bartowski/Llama-3.2-3B-Instruct-GGUF",
